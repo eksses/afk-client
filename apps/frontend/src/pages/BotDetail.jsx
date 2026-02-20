@@ -347,11 +347,13 @@ export default function BotDetail() {
                                 {messages.map((msg, i) => (
                                     <div key={i} className="chat-msg">
                                         {msg.type === 'whisper' ? (
-                                            <span className="whisper">[{msg.sender} whispers] {msg.message}</span>
+                                            <span className="whisper" dangerouslySetInnerHTML={{ __html: msg.message }} />
                                         ) : msg.type === 'system' ? (
                                             <span className="system">{msg.message}</span>
-                                        ) : msg.type === 'chat' && msg.message.includes('<span') ? (
+                                        ) : msg.type === 'chat' ? (
                                             <span dangerouslySetInnerHTML={{ __html: msg.message }} />
+                                        ) : msg.type === 'self' ? (
+                                            <span style={{ color: 'var(--text-muted)' }}>{msg.message}</span>
                                         ) : (
                                             <><span className="sender">&lt;{msg.sender}&gt;</span> {msg.message}</>
                                         )}

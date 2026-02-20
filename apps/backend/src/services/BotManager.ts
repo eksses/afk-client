@@ -175,8 +175,8 @@ export class BotManager {
         });
 
         bot.on('message', (jsonMsg, position) => {
-            // position: "system", "game", "hotbar"
-            if (position === 'game' || position === 'system') {
+            // position: "system", "game", "hotbar", or undefined (1.19+ PlayerChat)
+            if (position === 'game' || position === 'system' || position === 'chat' || position === undefined) {
                 const htmlStr = jsonMsg.toHTML();
                 const textStr = jsonMsg.toString();
                 // Send rich HTML message to client
@@ -221,8 +221,8 @@ export class BotManager {
         });
 
         bot.on('whisper', async (username, message) => {
-            const chatData = { sender: username, message, type: 'whisper', timestamp: Date.now() };
-            this.io.emit(`bot:chat:${id}`, chatData);
+            // Notice: We don't emit to bot:chat here anymore because bot.on('message') 
+            // naturally catches whispers and styles them beautifully in pink natively.
 
             // Handle commands
             const msg = message.toLowerCase().trim();
@@ -446,6 +446,10 @@ export class BotManager {
         const instance = this.bots.get(botId);
         if (!instance) throw new Error('Bot is not running');
         instance.bot.chat(message);
+
+        // Instantly echo the user's sent message to their UI
+        const echoData = { sender: 'You', message: `> ${message}`, type: 'self', timestamp: Date.now() };
+        this.io.emit(`bot:chat:${botId}`, echoData);
     }
 
     async gotoPosition(botId: string, x: number, y: number, z: number) {
