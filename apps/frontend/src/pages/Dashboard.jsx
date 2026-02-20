@@ -192,6 +192,7 @@ function CreateBotModal({ onClose, onCreated }) {
     const [form, setForm] = useState({
         name: '', serverHost: '', serverPort: 25565,
         username: '', version: '1.20.4', authType: 'offline',
+        authMePassword: ''
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -201,7 +202,14 @@ function CreateBotModal({ onClose, onCreated }) {
         setLoading(true);
         setError('');
         try {
-            await api.createBot(form);
+            const botData = { ...form };
+            // Move authMePassword into config map when sending
+            if (botData.authMePassword) {
+                botData.config = { authMePassword: botData.authMePassword };
+            }
+            delete botData.authMePassword;
+
+            await api.createBot(botData);
             onCreated();
             onClose();
         } catch (err) {
@@ -271,6 +279,17 @@ function CreateBotModal({ onClose, onCreated }) {
                             </select>
                         </div>
                     </div>
+
+                    {form.authType === 'offline' && (
+                        <div className="input-group">
+                            <label>AuthMe Password (Optional)</label>
+                            <input className="input" type="password" placeholder="Leave blank if not required" value={form.authMePassword}
+                                onChange={(e) => setForm({ ...form, authMePassword: e.target.value })} />
+                            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                                The bot will automatically type /register and /login on join.
+                            </p>
+                        </div>
+                    )}
 
                     <div className="modal-actions">
                         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>

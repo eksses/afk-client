@@ -24,6 +24,9 @@ export default function BotDetail() {
     const [webhookUrl, setWebhookUrl] = useState('');
     const [friends, setFriends] = useState('');
     const [commanders, setCommanders] = useState('');
+    const [authMePassword, setAuthMePassword] = useState('');
+
+    const [toast, setToast] = useState(null);
 
     const chatRef = useRef(null);
 
@@ -38,6 +41,7 @@ export default function BotDetail() {
             setWebhookUrl(cfg.discordWebhookUrl || '');
             setFriends(cfg.discordFriendsList || '');
             setCommanders(cfg.allowedCommanders || '');
+            setAuthMePassword(cfg.authMePassword || '');
         }).catch(() => navigate('/'));
     }, [id]);
 
@@ -52,12 +56,17 @@ export default function BotDetail() {
         socket.on(`bot:chat:${id}`, (msg) => {
             setMessages(prev => [...prev.slice(-200), msg]);
         });
+        socket.on('bot:notification', (n) => {
+            setToast({ type: n.type || 'success', message: `${n.title}: ${n.message}` });
+            setTimeout(() => setToast(null), 5000);
+        });
 
         return () => {
             socket.emit('bot:unsubscribe', id);
             socket.off(`bot:status:${id}`);
             socket.off(`bot:inventory:${id}`);
             socket.off(`bot:chat:${id}`);
+            socket.off('bot:notification');
         };
     }, [socket, id]);
 
@@ -114,7 +123,8 @@ export default function BotDetail() {
                 ...currentCfg,
                 discordWebhookUrl: webhookUrl,
                 discordFriendsList: friends,
-                allowedCommanders: commanders
+                allowedCommanders: commanders,
+                authMePassword: authMePassword
             };
             await api.updateBot(id, { config: updated });
             setBot({ ...bot, config: updated });
@@ -132,6 +142,12 @@ export default function BotDetail() {
 
     return (
         <>
+            {/* Notification Toast */}
+            {toast && (
+                <div className={`toast toast-${toast.type}`}>
+                    {toast.message}
+                </div>
+            )}
             <div className="page-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <button className="btn btn-icon btn-ghost" onClick={() => navigate('/')}>
@@ -270,6 +286,14 @@ export default function BotDetail() {
                                         </p>
                                     </div>
                                 </div>
+                                <div className="input-group" style={{ marginTop: 12 }}>
+                                    <label>AuthMe Password (Optional for Offline Bots)</label>
+                                    <input className="input" type="password" placeholder="Leave blank if not required"
+                                        value={authMePassword} onChange={e => setAuthMePassword(e.target.value)} />
+                                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                                        The bot will automatically type /register and /login on join.
+                                    </p>
+                                </div>
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
                                     <button type="submit" className="btn btn-primary">Save Security Config</button>
                                 </div>
@@ -295,53 +319,18 @@ export default function BotDetail() {
                 )}
 
                 {tab === 'inventory' && (
-                    <div>
-                        <div className="card">
-                            <div className="card-title" style={{ marginBottom: 16 }}>Bot Inventory</div>
-                            {inventory.length > 0 ? (
-                                <div className="inventory-grid">
-                                    {Array.from({ length: 36 }, (_, i) => {
-                                        const item = inventory.find(it => it && it.slot === i + 9);
-                                        return (
-                                            <div key={i} className={`inv-slot ${item ? 'has-item' : ''}`} title={item ? `${item.displayName} x${item.count}` : 'Empty'}>
-                                                {item && (
-                                                    <>
-                                                        <span style={{ fontSize: 10, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                            {item.displayName?.slice(0, 6)}
-                                                        </span>
-                                                        {item.count > 1 && <span className="count">{item.count}</span>}
-                                                    </>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 40 }}>
-                                    {isRunning ? 'Loading inventory...' : 'Bot is not running'}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Hotbar */}
-                        <div className="card" style={{ marginTop: 16 }}>
-                            <div className="card-title" style={{ marginBottom: 12 }}>Hotbar</div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: 4 }}>
-                                {Array.from({ length: 9 }, (_, i) => {
-                                    const item = inventory.find(it => it && it.slot === i + 36);
-                                    return (
-                                        <div key={i} className={`inv-slot ${item ? 'has-item' : ''}`} title={item ? `${item.displayName} x${item.count}` : 'Empty'}>
-                                            {item && (
-                                                <>
-                                                    <span style={{ fontSize: 10, textAlign: 'center' }}>{item.displayName?.slice(0, 6)}</span>
-                                                    {item.count > 1 && <span className="count">{item.count}</span>}
-                                                </>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+                    <div className="card" style={{ padding: 0, overflow: 'hidden', height: '600px' }}>
+                        {isRunning && status.inventoryPort ? (
+                            <iframe
+                                src={`http://localhost:${status.inventoryPort}`}
+                                style={{ width: '100%', height: '100%', border: 'none' }}
+                                title="Web Inventory"
+                            />
+                        ) : (
+                            <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 40, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {isRunning ? 'Web inventory starting or unavailable...' : 'Bot must be running to view inventory'}
                             </div>
-                        </div>
+                        )}
                     </div>
                 )}
 
@@ -361,6 +350,8 @@ export default function BotDetail() {
                                             <span className="whisper">[{msg.sender} whispers] {msg.message}</span>
                                         ) : msg.type === 'system' ? (
                                             <span className="system">{msg.message}</span>
+                                        ) : msg.type === 'chat' && msg.message.includes('<span') ? (
+                                            <span dangerouslySetInnerHTML={{ __html: msg.message }} />
                                         ) : (
                                             <><span className="sender">&lt;{msg.sender}&gt;</span> {msg.message}</>
                                         )}

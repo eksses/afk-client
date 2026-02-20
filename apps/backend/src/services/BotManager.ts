@@ -3,6 +3,8 @@ import { Server as SocketIOServer } from 'socket.io';
 import { SocksClient } from 'socks';
 import { mineflayer as mineflayerViewer } from 'prismarine-viewer';
 // @ts-ignore
+import inventoryViewer from 'mineflayer-web-inventory';
+// @ts-ignore
 import toolPlugin from 'mineflayer-tool';
 import prisma from '../lib/prisma.js';
 import { UserBots, UserChatMessages } from '../lib/UserDatabase.js';
@@ -20,6 +22,7 @@ export interface BotInstance {
     bot: Bot;
     config: any;
     viewerPort?: number;
+    inventoryPort?: number;
     seenPlayers: Set<string>;
     behaviors: {
         autoEat?: AutoEatBehavior;
@@ -35,6 +38,7 @@ export class BotManager {
     private bots: Map<string, BotInstance> = new Map();
     private io: SocketIOServer;
     private nextViewerPort = 3200;
+    private nextInventoryPort = 4000;
 
     constructor(io: SocketIOServer) {
         this.io = io;
@@ -128,11 +132,25 @@ export class BotManager {
             UserBots.updateStatus(userId, id, 'running');
             this.io.emit(`bot:status:${id}`, { status: 'running' });
 
+            // Global socket notification
+            this.io.emit('bot:notification', { type: 'success', title: 'Bot Spawned', message: `${bot.username} has joined the game.` });
+
             // Initialize seen players with current players on spawn
             Object.keys(bot.players).forEach(p => instance.seenPlayers.add(p));
 
             // Initialize behaviors
             this.initBehaviors(instance);
+
+            // Execute offline AuthMe login if configured
+            if (bot.version !== 'microsoft' && instance.config?.authMePassword) {
+                setTimeout(() => {
+                    const pwd = instance.config.authMePassword;
+                    bot.chat(`/register ${pwd} ${pwd}`);
+                    setTimeout(() => {
+                        bot.chat(`/login ${pwd}`);
+                    }, 500);
+                }, 1000);
+            }
 
             // Start Viewer
             instance.viewerPort = this.nextViewerPort++;
@@ -143,18 +161,33 @@ export class BotManager {
                 console.error(`Failed to start viewer on port ${instance.viewerPort}:`, e);
             }
 
+            // Start Web Inventory
+            instance.inventoryPort = this.nextInventoryPort++;
+            try {
+                inventoryViewer(bot, { port: instance.inventoryPort, startOnLoad: true });
+                console.log(`📦 Web Inventory running on port ${instance.inventoryPort}`);
+            } catch (e) {
+                console.error(`Failed to start web inventory on port ${instance.inventoryPort}:`, e);
+            }
+
             // Start status broadcasting
             this.startStatusBroadcast(instance);
         });
 
-        bot.on('chat', (username, message) => {
-            const chatData = { sender: username, message, type: 'chat', timestamp: Date.now() };
-            this.io.emit(`bot:chat:${id}`, chatData);
+        bot.on('message', (jsonMsg, position) => {
+            // position: "system", "game", "hotbar"
+            if (position === 'game' || position === 'system') {
+                const htmlStr = jsonMsg.toHTML();
+                const textStr = jsonMsg.toString();
+                // Send rich HTML message to client
+                const chatData = { sender: '', message: htmlStr, type: 'chat', timestamp: Date.now() };
+                this.io.emit(`bot:chat:${id}`, chatData);
 
-            // Save to per-user DB
-            try {
-                UserChatMessages.create(userId, { botId: id, sender: username, message, type: 'chat' });
-            } catch (e) { /* ignore */ }
+                // Save plain text to DB
+                try {
+                    UserChatMessages.create(userId, { botId: id, sender: 'Server', message: textStr, type: 'chat' });
+                } catch (e) { /* ignore */ }
+            }
         });
 
         bot.on('playerJoined', async (player) => {
@@ -179,6 +212,7 @@ export class BotManager {
                                 content: `⚠️ **Unknown Player Alert**\nPlayer \`${player.username}\` joined near bot \`${bot.username}\`.`
                             })
                         });
+                        this.io.emit('bot:notification', { type: 'warning', title: 'Security Alert', message: `Unknown player ${player.username} joined near ${bot.username}` });
                     } catch (e) {
                         console.error(`Failed to send Discord webhook for bot ${id}:`, e);
                     }
@@ -245,6 +279,11 @@ export class BotManager {
                     bot.whisper(username, 'Home feature only available when Gathering behaviors are active.');
                 }
             }
+        });
+
+        bot.on('death', () => {
+            this.io.emit(`bot:status:${id}`, { status: 'running', health: 0 });
+            this.io.emit('bot:notification', { type: 'error', title: 'Bot Died', message: `${bot.username} has died.` });
         });
 
         bot.on('kicked', async (reason) => {
@@ -488,6 +527,7 @@ export class BotManager {
             position: bot.entity?.position,
             gameMode: bot.game?.gameMode,
             viewerPort: instance.viewerPort,
+            inventoryPort: instance.inventoryPort,
             behaviors: {
                 autoEat: !!instance.behaviors.autoEat,
                 combat: !!instance.behaviors.combat,
