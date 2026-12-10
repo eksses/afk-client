@@ -23,6 +23,9 @@ on:
 
 permissions:
   contents: write
+  # On a pull request the build failure is posted as one comment, because the
+  # raw log archive is not always reachable (locked-down networks, mobile).
+  pull-requests: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -121,6 +124,7 @@ jobs:
       - name: Assemble the release APK
         working-directory: mobile-native/android
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           AFK_KEYSTORE_FILE: ${{ github.workspace }}/release.keystore
           AFK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AFK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -140,6 +144,15 @@ jobs:
             # Logs are a separate download that some networks cannot reach; the
             # step summary is part of the check run and can always be read.
             node scripts/gradle-failure-note.mjs /tmp/gradle.log >> "$GITHUB_STEP_SUMMARY"
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              {
+                echo 'Gradle failed on '"\`$GITHUB_SHA\`"'. The relevant part:'
+                echo '```text'
+                sed -n '/What went wrong/,$p' /tmp/gradle.log | head -60
+                echo '```'
+              } > /tmp/comment.md
+              GH_TOKEN="${GITHUB_TOKEN}" gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/comment.md || true
+            fi
             head -40 /tmp/gradle.log
             exit "$STATUS"
           fi
