@@ -117,6 +117,12 @@ jobs:
         working-directory: mobile-native
         run: node scripts/bundle-engine.mjs
 
+      # The JS bundle is built here, not by Gradle: Gradle's bundling task hides
+      # the real error, and this is the same command it would run.
+      - name: Build the JS bundle
+        working-directory: mobile-native
+        run: npm run bundle:android
+
       - name: Make Gradle executable
         working-directory: mobile-native/android
         run: chmod +x gradlew
@@ -138,7 +144,9 @@ jobs:
           fi
 
           set +e
-          ./gradlew assembleRelease --no-daemon --console=plain > /tmp/gradle.log 2>&1
+          # The bundle is already in assets from the previous step.
+          ./gradlew assembleRelease --no-daemon --console=plain \
+            -x createBundleReleaseJsAndAssets > /tmp/gradle.log 2>&1
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
             # Logs are a separate download that some networks cannot reach; the
