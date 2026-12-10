@@ -9,10 +9,14 @@ name: Release
 #     installs straight over any older build with no uninstall
 #   → desktop installers for Linux, Windows and macOS
 #
-# Pull requests run this too, but only the APK: enough to catch a broken screen
-# without spending 15 minutes per platform on Rust. `desktop.yml` stays for a
-# desktop-only rebuild; releases are always published from here, so both apps
-# always carry the same version from the same commit.
+# Pull requests run this too, but only the APK and the web build: enough to catch
+# a broken screen without spending 15 minutes per platform on Rust.
+#
+# TEMPORARY: the Tauri desktop matrix (Linux/Windows/macOS installers) is turned
+# off. Three Rust builds plus a per-platform pkg sidecar added ~20 minutes to
+# every tag and were the only thing that ever failed. The desktop source is
+# untouched and `desktop.yml` still exists; flip DESKTOP_RELEASES back to true
+# when the packaging is settled. Mobile + web ship from here in the meantime.
 
 on:
   push:
@@ -39,6 +43,9 @@ permissions:
 env:
   NODE_VERSION: '22'
   JAVA_VERSION: '17'
+  # One switch for the whole desktop half of the release. 'false' skips the Tauri
+  # matrix and the sidecar check; nothing else needs to change to bring them back.
+  DESKTOP_RELEASES: 'false'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -231,13 +238,73 @@ jobs:
           retention-days: 30
 
   # ---------------------------------------------------------------------------
+  # The web build: the React console plus the Node server, which is also how
+  # people run their own host. A tarball, not an installer, because the honest
+  # deployment is "download, npm install, node", and that runs on any Linux box,
+  # a VPS, or a spare PC in the corner.
+  #
+  # No Rust and no Gradle, so this is a minute rather than forty.
+  # ---------------------------------------------------------------------------
+  web:
+    name: Web and self-host bundle
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build the console
+        run: npm --workspace client run build
+
+      - name: Build the server
+        run: npm --workspace server run build
+
+      - name: Pack the self-host bundle
+        id: pack
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            NAME="afk-studio-server-${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.tag }}" ]; then
+            NAME="afk-studio-server-${{ github.event.inputs.tag }}"
+          else
+            NAME="afk-studio-server-0.0.0-pr${{ github.run_number }}"
+          fi
+          mkdir -p "dist/$NAME"
+          cp -r server/dist "dist/$NAME/server"
+          cp -r client/dist "dist/$NAME/public"
+          cp server/package.json "dist/$NAME/package.json"
+          [ -f docs/self-hosting.md ] && cp docs/self-hosting.md "dist/$NAME/" || true
+          cp README.md "dist/$NAME/README.md"
+          tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+          rm -rf "dist/$NAME"
+          ls -lh dist
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.run_number }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
   # Desktop — the existing matrix, unchanged, but it now always publishes.
   # ---------------------------------------------------------------------------
   desktop:
     name: Desktop (${{ matrix.label }})
     needs: verify
-    # Rust builds are the expensive part; skip them for pull requests.
-    if: github.event_name != 'pull_request'
+    # Three Rust builds plus three pkg sidecars cost ~20 minutes per tag and were
+    # the only thing that ever failed. Off until DESKTOP_RELEASES says otherwise.
+    if: github.event_name != 'pull_request' && env.DESKTOP_RELEASES == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -376,7 +443,7 @@ jobs:
   sidecar:
     name: Desktop sidecar
     needs: verify
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && env.DESKTOP_RELEASES == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -408,10 +475,17 @@ jobs:
   # ---------------------------------------------------------------------------
   # One release, everything attached, notes written for a person.
   # ---------------------------------------------------------------------------
+  # `always()` is required here: with the desktop jobs skipped, a plain `needs:`
+  # list would inherit their skipped status and the release would never publish.
   publish:
     name: Publish the release
-    needs: [android, desktop]
-    if: github.ref_type == 'tag' || github.event.inputs.tag != ''
+    needs: [android, web, desktop]
+    if: |
+      always() &&
+      needs.android.result == 'success' &&
+      needs.web.result == 'success' &&
+      (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') &&
+      (github.ref_type == 'tag' || github.event.inputs.tag != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

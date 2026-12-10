@@ -16,7 +16,7 @@ import { parseAddress, validateUsername, friendlyKickReason, friendlyNetworkErro
 import { AfkLoop, PRESETS } from '../src/afkLoop.js';
 import { AuthWatcher } from '../src/authWatcher.js';
 import { BotRunner, isDroppedSocket } from '../src/bot.js';
-import { Engine } from '../src/engine.js';
+import { Engine, REFRESH_DAYS, isOlderThan } from '../src/engine.js';
 
 /** A throwaway data folder per test, so runs never share state. */
 async function tempDir() {
@@ -392,4 +392,63 @@ test('defaults published in the repository reach the app, with a cached copy', a
   else process.env.AFK_DEFAULTS_URL = previous;
   await new Promise((resolve) => server.close(resolve));
   void writeFile;
+});
+
+test('the published address is trusted for two days, then read again', () => {
+  const now = Date.now();
+  const hours = (n) => new Date(now - n * 3600_000).toISOString();
+  assert.equal(isOlderThan(hours(1), REFRESH_DAYS), false, 'an hour old is fresh');
+  assert.equal(isOlderThan(hours(47), REFRESH_DAYS), false, 'two days is not up yet');
+  assert.equal(isOlderThan(hours(49), REFRESH_DAYS), true, 'two days is up');
+  // A first run, or a phone that wiped its cache, is always stale.
+  assert.equal(isOlderThan(null, REFRESH_DAYS), true);
+  assert.equal(isOlderThan('not a date', REFRESH_DAYS), true);
+});
+
+test('servers: the official address cannot be overwritten by the user', async () => {
+  const { dir, cleanup } = await tempDir();
+  const engine = new Engine({ dataDir: dir });
+  await engine.init();
+  const published = engine.officialUrl();
+  assert.ok(published, 'something is published');
+
+  // There is no setter for the official address; the only way to change what is
+  // used is to add a second server, which does not touch the first.
+  await engine.setSelfHost('https://mine.example.com/');
+  assert.equal(engine.officialUrl(), published, 'still the published address');
+  assert.equal(engine.store.getSettings().selfHostUrl, 'https://mine.example.com');
+  assert.equal(engine.cloudUrl('official'), published);
+  assert.equal(engine.cloudUrl('self'), 'https://mine.example.com');
+  await cleanup();
+});
+
+test('servers: each one keeps its own sign-in', async () => {
+  const { dir, cleanup } = await tempDir();
+  const engine = new Engine({ dataDir: dir });
+  await engine.init();
+  await engine.setSelfHost('https://mine.example.com');
+
+  await engine.saveCloud({ server: 'official', token: 'official-token', email: 'a@b.c' });
+  await engine.saveCloud({ server: 'self', token: 'self-token', email: 'x@y.z' });
+
+  let cloud = engine.cloudSettings();
+  assert.equal(cloud.officialSignedIn, true);
+  assert.equal(cloud.selfSignedIn, true);
+
+  // Signing out of one leaves the other signed in: different machines, different
+  // accounts, and losing both because you left one is a real annoyance.
+  await engine.saveCloud({ server: 'self', token: null, email: null });
+  cloud = engine.cloudSettings();
+  assert.equal(cloud.officialSignedIn, true, 'official survived');
+  assert.equal(cloud.selfSignedIn, false);
+  await cleanup();
+});
+
+test('servers: switching is refused until a self-hosted address exists', async () => {
+  const { dir, cleanup } = await tempDir();
+  const engine = new Engine({ dataDir: dir });
+  await engine.init();
+  await assert.rejects(() => engine.useServer('self'), /Add the address/);
+  await assert.rejects(() => engine.useServer('nonsense'), /Unknown server/);
+  await cleanup();
 });

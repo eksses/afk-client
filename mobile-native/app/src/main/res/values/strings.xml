@@ -128,4 +128,59 @@
   <string name="err_username">Enter the Minecraft name the bot should use.</string>
   <string name="err_cloud_signin">Sign in to your server in Settings first, then add the bot here.</string>
   <string name="err_generic">Something went wrong.</string>
+
+  <!-- Onboarding: the one screen a first-time user sees. -->
+  <string name="welcome_title">Bots that keep your server awake</string>
+  <string name="welcome_line">Run a Minecraft bot from this phone, from the cloud, or from a machine you control. Pick where to start — you can use all three.</string>
+  <string name="setup_keep_alive">Before you start</string>
+  <string name="setup_battery_title">Let the bots run in the background</string>
+  <string name="setup_battery_line">Android sleeps apps to save power. This one exception keeps a bot connected with the screen off.</string>
+  <string name="setup_battery_done">Ready to run in the background</string>
+  <string name="setup_allow">Allow</string>
+  <string name="setup_where">Where should your bots run?</string>
+  <string name="setup_phone_title">On this phone</string>
+  <string name="setup_phone_line">Free, private, nothing leaves the device. Stops if the phone does.</string>
+  <string name="setup_cloud_title">On the official server</string>
+  <string name="setup_cloud_line">Stays online with your phone off. Sign in with an account.</string>
+  <string name="setup_self_title">On my own server</string>
+  <string name="setup_self_line">For a PC or VPS you keep running. You copy one command.</string>
+  <string name="setup_start">Start</string>
+  <string name="setup_start_cloud">Start and sign in</string>
+  <string name="setup_start_self">Start and add my server</string>
+  <string name="setup_note">You can switch between all three at any time.</string>
+  <string name="setup_skip">Skip</string>
+
+  <!-- Servers: official, self-hosted, and the difference. -->
+  <string name="servers">Servers</string>
+  <string name="seg_phone">Phone</string>
+  <string name="seg_official">Official</string>
+  <string name="seg_mine">Mine</string>
+  <string name="offline_now">Not running</string>
+  <string name="empty_self_title">No bots on your server</string>
+  <string name="empty_self_line">Add the address of your own server, sign in, and its bots appear here.</string>
+  <string name="footnote_self">Your server keeps running when this phone is off.</string>
+  <string name="official_server">Official server</string>
+  <string name="official_server_line">Published by this project and checked every couple of days. It cannot be edited, so nobody can break the app by mistyping it.</string>
+  <string name="official_server_source">Address comes from defaults.json in the project repository on GitHub.</string>
+  <string name="official_server_fresh">Checked against GitHub just now.</string>
+  <string name="official_server_cached">Last checked %1$s. Checked again every two days.</string>
+  <string name="my_server">Your own server</string>
+  <string name="my_server_line">A PC, a VPS, or a spare machine running the AFK Studio server. Bots keep going when this phone is off.</string>
+  <string name="my_server_add">Add my server</string>
+  <string name="my_server_change">Change address</string>
+  <string name="my_server_none">No address yet</string>
+  <string name="use_this_server">Use this server</string>
+  <string name="in_use">In use</string>
+  <string name="check_now">Check now</string>
+  <string name="signed_in_as">Signed in as %1$s</string>
+  <string name="sign_out">Sign out</string>
+  <string name="email">Email or username</string>
+  <string name="password">Password</string>
+  <string name="create_account">Create an account</string>
+  <string name="have_account">I already have an account</string>
+  <string name="sign_up_instead">New here? Create an account</string>
+  <string name="sign_in_instead">Already have an account? Sign in</string>
+  <string name="display_name">Your name</string>
+  <string name="signing_up">Creating your account</string>
+  <string name="err_signup_fields">Fill in every field, and use a password of at least 8 characters.</string>
 </resources>

@@ -58,7 +58,8 @@ class AddBotActivity : AppCompatActivity() {
         Chrome.edgeToEdge(this, binding.root)
 
         where = intent.getStringExtra(EXTRA_WHERE)
-            ?.let { if (it == Where.CLOUD.name) Where.CLOUD else Where.PHONE } ?: Where.PHONE
+            ?.let { name -> Where.values().firstOrNull { it.name == name } }
+            ?: Where.PHONE
         paintWhere()
 
         binding.back.setOnClickListener { finish() }
@@ -101,9 +102,16 @@ class AddBotActivity : AppCompatActivity() {
     }
 
     private fun paintWhere() {
-        val cloud = where == Where.CLOUD
-        binding.whereHint.setText(if (cloud) R.string.cloud else R.string.this_phone)
-        binding.submit.setText(if (cloud) R.string.add_to_cloud else R.string.add_and_run)
+        binding.whereHint.setText(
+            when (where) {
+                Where.PHONE -> R.string.this_phone
+                Where.CLOUD -> R.string.official_server
+                Where.SELF -> R.string.my_server
+            }
+        )
+        binding.submit.setText(
+            if (where.isCloud) R.string.add_to_cloud else R.string.add_and_run
+        )
     }
 
     private fun toggleMore() {
@@ -202,7 +210,7 @@ class AddBotActivity : AppCompatActivity() {
             return
         }
 
-        if (where == Where.CLOUD) {
+        if (where.isCloud) {
             // The cloud API takes host and port separately, and knows four of
             // the five local behaviours. Anything else is left to its default.
             val target = Address.split(address)

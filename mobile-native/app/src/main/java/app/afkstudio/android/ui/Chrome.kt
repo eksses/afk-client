@@ -3,6 +3,7 @@ package app.afkstudio.android.ui
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.util.Log
 import android.view.View
 import android.view.WindowInsetsController
 import android.os.Build
@@ -38,13 +39,29 @@ object Chrome {
         }
     }
 
-    /** Short, quiet haptic: used when a state changes, never on scroll. */
+    /**
+     * Short, quiet haptic: used when a state changes, never on scroll.
+     *
+     * Never throws. A missing VIBRATE permission, a phone with haptics disabled
+     * and an OS that refuses the effect are all the same thing from here: no
+     * tick. A button that does its job silently is correct; a button that
+     * crashes the screen because it could not buzz is not.
+     */
     fun tick(context: Context) {
-        val vibrator = context.getSystemService(android.os.Vibrator::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            vibrator?.vibrate(android.os.VibrationEffect.createPredefined(
-                android.os.VibrationEffect.EFFECT_TICK
-            ))
+        try {
+            val vibrator = context.getSystemService(android.os.Vibrator::class.java)
+                ?: return
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator.vibrate(
+                    android.os.VibrationEffect.createPredefined(
+                        android.os.VibrationEffect.EFFECT_TICK
+                    )
+                )
+            }
+        } catch (error: Throwable) {
+            // Deliberately swallowed: this is decoration.
+            Log.d("AFKChrome", "No haptic: ${error.javaClass.simpleName}")
         }
     }
 }

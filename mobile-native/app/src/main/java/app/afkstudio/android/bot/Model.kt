@@ -41,7 +41,23 @@ enum class Status {
     }
 }
 
-enum class Where { PHONE, CLOUD }
+/**
+ * Where a bot runs.
+ *
+ * [SELF] is not a fourth kind of bot: it is the cloud mode pointed at a server
+ * the person runs. Keeping it in the enum means a screen can say "your server"
+ * without every call site having to ask the engine which address is active.
+ */
+enum class Where {
+    PHONE,
+    CLOUD,
+    SELF;
+
+    val isCloud: Boolean get() = this == CLOUD || this == SELF
+
+    /** The engine's name for this destination. */
+    val server: String get() = if (this == SELF) "self" else "official"
+}
 
 data class Server(
     val id: String,
@@ -62,14 +78,43 @@ data class Defaults(
     val cloudUrl: String? = null,
     val cloudLabel: String? = null,
     val links: Map<String, String> = emptyMap(),
-    val fetchedFromRepo: Boolean = false
+    val fetchedFromRepo: Boolean = false,
+    /** ISO timestamp of the last successful read from the repository. */
+    val checkedAt: String? = null,
+    /** The `updated` line inside defaults.json, for support conversations. */
+    val updated: String? = null
 )
 
+/**
+ * The cloud half, which is really two servers.
+ *
+ * `official` is published in this repository and cannot be edited by the user:
+ * it is where most people start, and a mistyped address would otherwise look
+ * like the app being broken. `self` is a server the person runs themselves, at
+ * an address only they know. Each carries its own session, so adding one never
+ * signs you out of the other.
+ */
 data class CloudState(
     val url: String? = null,
+    val officialUrl: String? = null,
+    val selfHostUrl: String? = null,
+    val activeServer: String = "official",
     val email: String? = null,
-    val signedIn: Boolean = false
-)
+    val signedIn: Boolean = false,
+    val officialSignedIn: Boolean = false,
+    val selfSignedIn: Boolean = false,
+    val selfEmail: String? = null
+) {
+    /** True when the server in use has a session. */
+    val activeSignedIn: Boolean
+        get() = if (activeServer == "self") selfSignedIn else officialSignedIn
+
+    /** The email shown for whichever server is active. */
+    val activeEmail: String?
+        get() = if (activeServer == "self") selfEmail else email
+
+    val isSelfHosted: Boolean get() = activeServer == "self"
+}
 
 /** Parsing helpers. Everything here is defensive: a malformed line must never
  *  take down a screen. */
@@ -158,16 +203,26 @@ object Json {
             cloudUrl = cloud?.optString("url")?.takeIf { it.isNotEmpty() },
             cloudLabel = cloud?.optString("label")?.takeIf { it.isNotEmpty() },
             links = links,
-            fetchedFromRepo = json.optBoolean("fetchedFromRepo")
+            fetchedFromRepo = json.optBoolean("fetchedFromRepo"),
+            checkedAt = json.optString("checkedAt").takeIf { it.isNotEmpty() && it != "null" },
+            updated = json.optString("updated").takeIf { it.isNotEmpty() && it != "null" }
         )
     }
 
     fun cloud(json: JSONObject?): CloudState {
         if (json == null) return CloudState()
+        fun text(key: String): String? =
+            json.optString(key).takeIf { it.isNotEmpty() && it != "null" }
         return CloudState(
-            url = json.optString("url").takeIf { it.isNotEmpty() && it != "null" },
-            email = json.optString("email").takeIf { it.isNotEmpty() && it != "null" },
-            signedIn = json.optBoolean("signedIn")
+            url = text("url"),
+            officialUrl = text("officialUrl"),
+            selfHostUrl = text("selfHostUrl"),
+            activeServer = text("activeServer") ?: "official",
+            email = text("email"),
+            signedIn = json.optBoolean("signedIn"),
+            officialSignedIn = json.optBoolean("officialSignedIn") || json.optBoolean("signedIn"),
+            selfSignedIn = json.optBoolean("selfSignedIn"),
+            selfEmail = text("selfEmail")
         )
     }
 }

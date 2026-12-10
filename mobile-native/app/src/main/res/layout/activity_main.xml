@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The list, and nothing else.
+  Bots — the home screen, and the answer to "what is running?".
 
   Reading order is the order a person asks the questions in:
 
-    1. "is everything up?"  — one line, set large, and it never scrolls away
-    2. "where?"            — a two-word switch, only when there is a cloud
-    3. "which bot?"        — one card per bot, state first, controls second
+    1. "is everything up?"  — one sentence, set large, and it never scrolls away
+    2. "where?"             — three segments: this phone, the official server,
+                              your own server. Each carries a dot when it is
+                              signed in, so the choice is also the status.
+    3. "which bot?"         — one card per bot, state first, controls second
 
-  The add button is a plus, not a paragraph. The bottom bar has two icons and no
-  labels above the fold. Everything below the list is one quiet sentence.
-
-  The header is fixed and only the cards scroll. That is deliberate: the one
-  sentence this screen exists to say stays put while a thumb moves, and the list
-  recycles instead of inflating every card on the first frame.
+  The float is a single plus. It is the only thing on the screen that creates
+  something, and it never moves or shrinks.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/root"
@@ -72,22 +70,22 @@
           android:text="@string/starting_up" />
       </LinearLayout>
 
-      <!-- Plus. The label lives in the content description. -->
       <ImageView
-        android:id="@+id/addButton"
+        android:id="@+id/navServers"
         style="@style/Button.Icon"
         android:layout_marginTop="-4dp"
-        android:layout_marginEnd="-12dp"
+        android:layout_marginEnd="-8dp"
         android:background="@drawable/bg_icon_button"
-        android:contentDescription="@string/new_bot"
-        android:src="@drawable/ic_plus" />
+        android:contentDescription="@string/servers"
+        android:src="@drawable/ic_cloud" />
     </LinearLayout>
 
-    <!-- 2. Where the bots run. Reads as a switch, not a tab bar. -->
+    <!-- 2. Where. A three-segment switch, not a tab bar: no underline, no icons
+         above the fold, and the segment in use is a raised surface. -->
     <LinearLayout
-      android:id="@+id/whereSwitch"
-      android:layout_width="wrap_content"
-      android:layout_height="36dp"
+      android:id="@+id/segments"
+      android:layout_width="match_parent"
+      android:layout_height="38dp"
       android:layout_marginTop="@dimen/space_4"
       android:background="@drawable/bg_sunken"
       android:orientation="horizontal"
@@ -95,28 +93,34 @@
 
       <TextView
         android:id="@+id/tabPhone"
-        android:layout_width="wrap_content"
+        style="@style/Segment"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
+        android:layout_weight="1"
         android:background="@drawable/bg_surface"
-        android:fontFamily="sans-serif-medium"
         android:gravity="center"
-        android:minWidth="104dp"
-        android:paddingHorizontal="@dimen/space_3"
-        android:text="@string/on_this_phone"
-        android:textColor="@color/ink"
-        android:textSize="13sp" />
+        android:text="@string/seg_phone"
+        android:textColor="@color/ink" />
 
       <TextView
         android:id="@+id/tabCloud"
-        android:layout_width="wrap_content"
+        style="@style/Segment"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:fontFamily="sans-serif-medium"
+        android:layout_weight="1"
         android:gravity="center"
-        android:minWidth="88dp"
-        android:paddingHorizontal="@dimen/space_3"
-        android:text="@string/cloud"
-        android:textColor="@color/muted"
-        android:textSize="13sp" />
+        android:text="@string/seg_official"
+        android:textColor="@color/muted" />
+
+      <TextView
+        android:id="@+id/tabSelf"
+        style="@style/Segment"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/seg_mine"
+        android:textColor="@color/muted" />
     </LinearLayout>
 
     <!-- A sentence when something went wrong. Tap to dismiss. -->
@@ -226,7 +230,7 @@
       android:layout_weight="1"
       android:clipToPadding="false"
       android:overScrollMode="never"
-      android:paddingBottom="80dp"
+      android:paddingBottom="88dp"
       android:scrollbars="none" />
 
     <TextView
@@ -238,6 +242,34 @@
       android:gravity="center"
       android:textSize="12sp" />
   </LinearLayout>
+
+  <!--
+    One plus, floating, always in the same place.
+
+    A FrameLayout rather than a Material FAB: Material is not on the classpath
+    any more, and a FAB is a circle with a shadow, which is two drawables and a
+    state list animator for something this app draws in fourteen bytes.
+  -->
+  <FrameLayout
+    android:id="@+id/addButton"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:layout_gravity="bottom|end"
+    android:layout_marginEnd="@dimen/space_5"
+    android:layout_marginBottom="76dp"
+    android:background="@drawable/bg_fab"
+    android:contentDescription="@string/new_bot"
+    android:clickable="true"
+    android:focusable="true">
+
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_gravity="center"
+      android:contentDescription="@null"
+      android:src="@drawable/ic_plus"
+      android:tint="@color/on_brand" />
+  </FrameLayout>
 
   <!-- Two icons, a hairline, no shadow. -->
   <LinearLayout

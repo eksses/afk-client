@@ -110,11 +110,23 @@ object EngineLink {
         put("t", "saveSettings"); put("settings", settings)
     }
 
-    fun signIn(url: String, email: String, password: String) = send {
-        put("t", "signIn"); put("url", url); put("email", email); put("password", password)
+    /** Sign in to the official server, or to the person's own. */
+    fun signIn(server: String, email: String, password: String) = send {
+        put("t", "signIn"); put("server", server); put("email", email); put("password", password)
     }
 
-    fun signOut() = send { put("t", "signOut") }
+    fun signUp(server: String, email: String, password: String, displayName: String) = send {
+        put("t", "signUp"); put("server", server); put("email", email)
+        put("password", password); put("displayName", displayName)
+    }
+
+    fun signOut(server: String) = send { put("t", "signOut"); put("server", server) }
+
+    /** Switch which server the app is looking at. */
+    fun useServer(server: String) = send { put("t", "useServer"); put("server", server) }
+
+    /** Save the address of a server the person runs themselves. */
+    fun setSelfHost(url: String) = send { put("t", "setSelfHost"); put("url", url) }
 
     fun cloudBots() = send { put("t", "cloudBots") }
 

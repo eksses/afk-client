@@ -12,7 +12,15 @@ import path from 'node:path';
 export class Store {
   constructor(file) {
     this.file = file;
-    this.data = { bots: [], settings: {}, servers: null, serversCheckedAt: null };
+    this.data = {
+      bots: [],
+      settings: {},
+      servers: null,
+      serversCheckedAt: null,
+      // When the published server address was last fetched from the repository.
+      // Separate from serversCheckedAt: two files, two refresh clocks.
+      defaultsCheckedAt: null
+    };
     this.saving = null;
   }
 
@@ -25,14 +33,21 @@ export class Store {
         bots: Array.isArray(parsed.bots) ? parsed.bots : [],
         settings: parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {},
         servers: parsed.servers ?? null,
-        serversCheckedAt: parsed.serversCheckedAt ?? null
+        serversCheckedAt: parsed.serversCheckedAt ?? null,
+        defaultsCheckedAt: parsed.defaultsCheckedAt ?? null
       };
     } catch (error) {
       if (error.code !== 'ENOENT') {
         // A corrupt file must not brick the app: keep a copy and start clean.
         await rename(this.file, `${this.file}.broken`).catch(() => {});
       }
-      this.data = { bots: [], settings: {}, servers: null, serversCheckedAt: null };
+      this.data = {
+        bots: [],
+        settings: {},
+        servers: null,
+        serversCheckedAt: null,
+        defaultsCheckedAt: null
+      };
     }
     return this.data;
   }
@@ -76,6 +91,12 @@ export class Store {
     this.data.settings = { ...this.data.settings, ...settings };
     await this.save();
     return this.data.settings;
+  }
+
+  /** Record the moment the published address was last read from the network. */
+  async markDefaultsChecked(at) {
+    this.data.defaultsCheckedAt = at ?? new Date().toISOString();
+    await this.save();
   }
 
   async setServers(list, checkedAt) {

@@ -93,6 +93,18 @@
     <item name="android:lineSpacingExtra">3sp</item>
   </style>
 
+  <!--
+    A segment of the three-way switch. Small caps would be too shouty here; this
+    is 12.5sp medium, which fits "official" and "mine" without wrapping on a
+    360dp screen.
+  -->
+  <style name="Segment" parent="">
+    <item name="android:textSize">12.5sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:ellipsize">end</item>
+  </style>
+
   <!-- Buttons -->
 
   <!--

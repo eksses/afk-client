@@ -17,6 +17,22 @@ export const SERVERS_URL =
   process.env.AFK_SERVERS_URL ??
   'https://raw.githubusercontent.com/eksses/afk-client/main/servers.json';
 
+/**
+ * How long the published address is trusted before the app reads it again.
+ *
+ * Two days, so a move on Monday reaches a phone by Wednesday at the latest, and
+ * a phone that is opened ten times a day still does one fetch, not ten.
+ */
+export const REFRESH_DAYS = 2;
+
+/** True when `stamp` is missing, unparseable, or older than `days`. */
+export function isOlderThan(stamp, days) {
+  if (!stamp) return true;
+  const then = Date.parse(stamp);
+  if (Number.isNaN(then)) return true;
+  return Date.now() - then > days * 24 * 60 * 60 * 1000;
+}
+
 /** Fallback if the phone is offline on first run. */
 const BUNDLED_SERVERS = path.join(here, '..', 'assets', 'servers.json');
 
@@ -38,7 +54,7 @@ const BUNDLED_DEFAULTS = path.join(here, '..', 'assets', 'defaults.json');
  * a flight or a bad signal does not break onboarding, and finally falling back
  * to the copy shipped inside the APK.
  */
-async function loadDefaults(dataDir, { force = false } = {}) {
+async function loadDefaults(dataDir, { force = false, onFetched = null } = {}) {
   const cached = path.join(dataDir, 'defaults.json');
   const url = defaultsUrl();
   // `force` skips the cache so a freshly published address is picked up at once.
@@ -70,6 +86,7 @@ async function loadDefaults(dataDir, { force = false } = {}) {
       }
       // Keep the working copy for the next launch without a network.
       await writeFile(cached, raw, 'utf8').catch(() => {});
+      await onFetched?.();
       return { ...parsed, fetchedFromRepo: true };
     } catch {
       // Try the next source; an unusable default is not worth an error screen.
@@ -96,7 +113,15 @@ export class Engine extends EventEmitter {
       const bundled = await this.loadBundledServers();
       if (bundled.length) this.store.data.servers = bundled;
     }
-    this.defaults = await loadDefaults(this.dataDir);
+    // A phone that has been in a drawer for a week should not re-read the
+    // published address on every launch: the repository changes rarely, and a
+    // network round trip on the first frame is the one place it is felt. Read
+    // the cached copy unless it is older than REFRESH_DAYS.
+    const stale = isOlderThan(this.store.data.defaultsCheckedAt, REFRESH_DAYS);
+    this.defaults = await loadDefaults(this.dataDir, {
+      force: stale,
+      onFetched: () => this.store.markDefaultsChecked()
+    });
     this.ready = true;
     this.emit('event', {
       type: 'ready',
@@ -141,41 +166,149 @@ export class Engine extends EventEmitter {
       cloudLabel: defaults.cloud?.label ?? null,
       serversUrl: defaults.serversUrl ?? null,
       links: defaults.links ?? {},
-      fetchedFromRepo: defaults.fetchedFromRepo === true
+      fetchedFromRepo: defaults.fetchedFromRepo === true,
+      updated: defaults.updated ?? null,
+      checkedAt: this.store.data.defaultsCheckedAt ?? null
     };
   }
 
-  /** The address to use: what the person typed, else what the repository says. */
-  cloudUrl() {
+  /**
+   * The official address. Always the published one.
+   *
+   * There is deliberately no setter for this: the repository owns it, so a user
+   * cannot break their app by mistyping it, and it can move without an update.
+   * Somebody who wants their own server adds it as a second server, below.
+   */
+  officialUrl() {
+    return this.defaults?.cloud?.url ?? null;
+  }
+
+  /**
+   * The address a request should go to.
+   *
+   * `server` names which one: 'official' (default), 'self' for the server the
+   * person runs themselves, or 'custom' for an address typed once. Each keeps
+   * its own sign-in token, because they are different accounts on different
+   * machines and signing out of one must not sign out of the other.
+   */
+  cloudUrl(server = 'official') {
     const settings = this.store.getSettings();
-    return settings.cloudUrl ?? this.defaults?.cloud?.url ?? null;
+    if (server === 'self') {
+      const url = settings.selfHostUrl;
+      if (!url) throw new CloudError('Add the address of your own server first.');
+      return url;
+    }
+    if (server === 'custom') return settings.customUrl ?? this.officialUrl();
+    return this.officialUrl() ?? settings.customUrl ?? null;
   }
 
   cloudSettings() {
     const settings = this.store.getSettings();
+    const url = this.officialUrl() ?? settings.customUrl ?? null;
+    const active = settings.activeServer ?? 'official';
     return {
-      url: this.cloudUrl(),
+      url,
+      // What the screens show, and where a sign-in goes.
+      officialUrl: this.officialUrl(),
+      selfHostUrl: settings.selfHostUrl ?? null,
+      activeServer: active,
       email: settings.cloudEmail ?? null,
       hasToken: Boolean(settings.cloudToken),
-      signedIn: Boolean(settings.cloudToken && this.cloudUrl())
+      signedIn: Boolean(settings.cloudToken && url),
+      // Per-server sessions. The official one keeps working when a self-hosted
+      // address is added or removed.
+      officialSignedIn: Boolean(settings.cloudToken && this.officialUrl()),
+      selfSignedIn: Boolean(settings.selfToken && settings.selfHostUrl),
+      selfEmail: settings.selfEmail ?? null
     };
   }
 
-  cloud() {
+  /** The token and email that belong to whichever server is active. */
+  activeCredentials() {
     const settings = this.store.getSettings();
-    // The published address is the default, so "the repository says so" is a
-    // working configuration, not a missing one.
-    const url = this.cloudUrl();
-    if (!url) throw new CloudError('No server address is published, and none was entered.');
-    if (!settings.cloudToken) throw new CloudError('Sign in to the cloud server first.');
-    return new CloudClient({ url, token: settings.cloudToken });
+    const active = settings.activeServer ?? 'official';
+    if (active === 'self') {
+      return { server: 'self', token: settings.selfToken ?? null, email: settings.selfEmail ?? null };
+    }
+    return { server: 'official', token: settings.cloudToken ?? null, email: settings.cloudEmail ?? null };
   }
 
-  async saveCloud({ url, token, email } = {}) {
+  /** Which server a command is aimed at, from the command itself or settings. */
+  serverFor(command) {
+    const settings = this.store.getSettings();
+    return command.server ?? settings.activeServer ?? 'official';
+  }
+
+  /**
+   * Point the app at one of its servers and sign that one in.
+   *
+   * Three slots, one active at a time: the published official server, a server
+   * the person runs themselves, and a one-off address.
+   */
+  async useServer(server) {
+    const allowed = ['official', 'self'];
+    if (!allowed.includes(server)) throw new CloudError(`Unknown server '${server}'.`);
+    if (server === 'self' && !this.store.getSettings().selfHostUrl) {
+      throw new CloudError('Add the address of your own server first.');
+    }
+    await this.store.setSettings({ activeServer: server });
+    const cloud = this.cloudSettings();
+    this.emitEvent({ type: 'cloud', cloud });
+    // Signing in to a different server means a different list of bots.
+    if (cloud.signedIn) {
+      try {
+        const { bots, quota } = await this.cloud(server).listBots();
+        this.emitEvent({ type: 'cloudBots', bots, quota });
+      } catch {
+        // A stale token on the other server is not an error worth a dialog; the
+        // screen will offer a sign-in.
+      }
+    } else {
+      this.emitEvent({ type: 'cloudBots', bots: [], quota: null });
+    }
+    return cloud;
+  }
+
+  async setSelfHost(url) {
+    const clean = url ? String(url).trim().replace(/\/+$/, '') : null;
+    await this.store.setSettings({ selfHostUrl: clean });
+    const cloud = this.cloudSettings();
+    this.emitEvent({ type: 'cloud', cloud });
+    return cloud;
+  }
+
+  cloud(server = null) {
+    const settings = this.store.getSettings();
+    const which = server ?? settings.activeServer ?? 'official';
+    const url = this.cloudUrl(which);
+    if (!url) throw new CloudError('No server address is published, and none was entered.');
+    const token = which === 'self' ? settings.selfToken : settings.cloudToken;
+    if (!token) {
+      throw new CloudError(
+        which === 'self'
+          ? 'Sign in to your own server first.'
+          : 'Sign in to the official server first.'
+      );
+    }
+    return new CloudClient({ url, token });
+  }
+
+  /**
+   * Save a session against the server it belongs to.
+   *
+   * Two accounts, two tokens: adding a self-hosted server must not sign the
+   * person out of the official one, and vice versa.
+   */
+  async saveCloud({ server = 'official', token, email } = {}) {
     const changes = {};
-    if (url !== undefined) changes.cloudUrl = url;
-    if (email !== undefined) changes.cloudEmail = email;
-    if (token !== undefined) changes.cloudToken = token;
+    if (server === 'self') {
+      if (token !== undefined) changes.selfToken = token;
+      if (email !== undefined) changes.selfEmail = email;
+    } else {
+      if (token !== undefined) changes.cloudToken = token;
+      if (email !== undefined) changes.cloudEmail = email;
+      changes.activeServer = 'official';
+    }
     const settings = await this.store.setSettings(changes);
     this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
     return settings;
@@ -299,10 +432,15 @@ export class Engine extends EventEmitter {
           });
 
         case 'refreshDefaults': {
-          // Pull the published addresses again without a restart; the app's
+          // Pull the published addresses again without a restart: the app's
           // "check for a new address" button.
-          this.defaults = await loadDefaults(this.dataDir, { force: true });
-          return this.emitEvent({ type: 'defaults', defaults: this.publicDefaults() });
+          this.defaults = await loadDefaults(this.dataDir, {
+            force: true,
+            onFetched: () => this.store.markDefaultsChecked()
+          });
+          this.emitEvent({ type: 'defaults', defaults: this.publicDefaults() });
+          this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+          return this.defaults;
         }
 
         case 'refreshServers': {
@@ -312,17 +450,68 @@ export class Engine extends EventEmitter {
         }
 
         case 'signIn': {
-          const url = command.url ? String(command.url) : this.cloudUrl();
+          const which = this.serverFor(command);
+          const url = this.cloudUrl(which);
           const client = new CloudClient({ url });
           const session = await client.signIn(command.email, command.password);
-          await this.saveCloud({ url: client.url, token: session.token, email: command.email ?? null });
+          await this.saveCloud({
+            server: which,
+            token: session.token,
+            email: command.email ?? session.user?.email ?? null
+          });
           const { bots, quota } = await client.listBots();
-          return this.emitEvent({ type: 'cloudBots', bots: bots.map((bot) => ({ ...bot, where: 'cloud' })), quota });
+          this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+          return this.emitEvent({
+            type: 'cloudBots',
+            bots: bots.map((bot) => ({ ...bot, where: 'cloud' })),
+            quota
+          });
+        }
+
+        /**
+         * Create an account on the server that is active.
+         *
+         * Same two fields as signing in, plus a name. The API uses the email as
+         * the identifier; the name is only what people see.
+         */
+        case 'signUp': {
+          const which = this.serverFor(command);
+          const url = this.cloudUrl(which);
+          const client = new CloudClient({ url });
+          const created = await client.signUp({
+            email: command.email,
+            password: command.password,
+            displayName: command.displayName || String(command.email ?? '').split('@')[0]
+          });
+          if (!created?.token) {
+            // The server accepted the account but did not hand back a session.
+            // Signing in immediately is one extra round trip and no extra step.
+            const session = await client.signIn(command.email, command.password);
+            await this.saveCloud({ server: which, token: session.token, email: command.email ?? null });
+          } else {
+            await this.saveCloud({ server: which, token: created.token, email: command.email ?? null });
+          }
+          const { bots, quota } = await client.listBots();
+          this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+          return this.emitEvent({ type: 'cloudBots', bots, quota });
         }
 
         case 'signOut': {
-          await this.saveCloud({ token: null, email: null });
+          const which = this.serverFor(command);
+          await this.saveCloud({ server: which, token: null, email: null });
+          if (which === 'self') {
+            return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+          }
           return this.emitEvent({ type: 'cloudBots', bots: [], quota: null });
+        }
+
+        case 'useServer': {
+          await this.useServer(String(command.server ?? 'official'));
+          return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+        }
+
+        case 'setSelfHost': {
+          return this.emitEvent({ type: 'cloud', cloud: await this.setSelfHost(command.url) });
         }
 
         case 'cloudBots': {

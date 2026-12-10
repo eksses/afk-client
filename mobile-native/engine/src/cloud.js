@@ -115,6 +115,25 @@ export class CloudClient {
     return { token: payload.token, user: payload.user ?? null };
   }
 
+  /**
+   * Create an account on this server.
+   *
+   * Only meaningful on a server that allows signups; one that does not answers
+   * with a sentence explaining that, which is what the caller shows.
+   */
+  async signUp({ email, password, displayName }) {
+    const payload = await this.request('/auth/signup', {
+      method: 'POST',
+      body: {
+        email: String(email ?? '').trim().toLowerCase(),
+        password: String(password ?? ''),
+        displayName: String(displayName ?? '').trim()
+      }
+    });
+    if (payload?.token) this.token = payload.token;
+    return { token: payload?.token ?? null, user: payload?.user ?? null };
+  }
+
   async me() {
     const payload = await this.request('/auth/me');
     return payload?.user ?? null;

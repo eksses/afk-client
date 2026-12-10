@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A phone, as an outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp" android:height="24dp"
+  android:viewportWidth="24" android:viewportHeight="24"
+  android:tint="@color/ink_soft">
+  <path android:strokeColor="@android:color/white" android:strokeWidth="1.7"
+    android:strokeLineCap="round" android:strokeLineJoin="round"
+    android:pathData="M7.5,3.5h9a1.5,1.5 0 0 1 1.5,1.5v14a1.5,1.5 0 0 1 -1.5,1.5h-9a1.5,1.5 0 0 1 -1.5,-1.5v-14a1.5,1.5 0 0 1 1.5,-1.5z" />
+  <path android:strokeColor="@android:color/white" android:strokeWidth="1.7"
+    android:strokeLineCap="round"
+    android:pathData="M10.5,17.5h3" />
+</vector>

@@ -50,7 +50,8 @@ class DetailActivity : AppCompatActivity() {
 
         botId = intent.getStringExtra(EXTRA_ID).orEmpty()
         where = intent.getStringExtra(EXTRA_WHERE)
-            ?.let { if (it == Where.CLOUD.name) Where.CLOUD else Where.PHONE } ?: Where.PHONE
+            ?.let { name -> Where.values().firstOrNull { it.name == name } }
+            ?: Where.PHONE
 
         chatAdapter = ChatAdapter()
         logAdapter = LogAdapter()
@@ -75,7 +76,7 @@ class DetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 store.state.collect { ui ->
-                    val bot = (if (where == Where.CLOUD) ui.cloudBots else ui.bots).firstOrNull { it.id == botId }
+                    val bot = (if (where.isCloud) ui.cloudBots else ui.bots).firstOrNull { it.id == botId }
                     render(bot, ui)
                 }
             }
@@ -149,7 +150,7 @@ class DetailActivity : AppCompatActivity() {
     private fun send() {
         val text = binding.message.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
-        if (where == Where.CLOUD) EngineLink.cloudChat(botId, text) else EngineLink.chat(botId, text)
+        if (where.isCloud) EngineLink.cloudChat(botId, text) else EngineLink.chat(botId, text)
         binding.message.setText("")
         Chrome.tick(this)
     }
