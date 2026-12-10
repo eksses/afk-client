@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getToken, liveSocketUrl } from '../lib/api';
 import type { ChatLine, LiveState } from '../lib/types';
+import type { PluginStreamEvent } from '../lib/plugins';
 
 type Handler = (event: LiveEvent) => void;
 
@@ -9,7 +10,8 @@ export type LiveEvent =
   | { type: 'chat'; botId: string; line: ChatLine }
   | { type: 'log'; botId: string; line: string }
   | { type: 'session'; botId: string; kind: string; message: string }
-  | { type: 'status'; botId: string; status: LiveState['status']; detail: string | null };
+  | { type: 'status'; botId: string; status: LiveState['status']; detail: string | null }
+  | { type: 'plugin'; botId: string; pluginId: string; event: PluginStreamEvent };
 
 interface LiveValue {
   connected: boolean;
@@ -85,6 +87,14 @@ export function LiveProvider({ children }: { children: ReactNode }) {
             botId: botId!,
             kind: String(data.kind),
             message: String(data.message)
+          });
+          break;
+        case 'plugin':
+          dispatch(botId, {
+            type: 'plugin',
+            botId: botId!,
+            pluginId: String(data.pluginId ?? (data.event as { pluginId?: string })?.pluginId ?? ''),
+            event: data.event as PluginStreamEvent
           });
           break;
         case 'status':

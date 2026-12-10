@@ -11,6 +11,8 @@ import { authRoutes } from './http/routes/auth.js';
 import { botRoutes } from './http/routes/bots.js';
 import { billingRoutes } from './http/routes/billing.js';
 import { miscRoutes } from './http/routes/misc.js';
+import { pluginRoutes } from './http/routes/plugins.js';
+import { syncOfficialPlugins } from './plugins/boot.js';
 import { attachLiveSocket } from './ws/liveSocket.js';
 import { startUsageMeter } from './services/usageMeter.js';
 
@@ -31,6 +33,16 @@ async function main(): Promise<void> {
   const db = await initDatabase();
   const manager = new BotManager();
   manager.attachDatabase(db);
+
+  // Built-in plugins are re-validated on every boot, so a shipped update lands
+  // without a manual migration. Failures are logged, never fatal.
+  try {
+    const official = await syncOfficialPlugins(db);
+    console.log(`[plugins] ${official.installed} official plugin(s) ready`);
+    for (const issue of official.issues) console.warn(`[plugins] ${issue}`);
+  } catch (error) {
+    console.warn(`[plugins] Could not load official plugins: ${(error as Error).message}`);
+  }
 
   setServices({ db, manager, startTime: Date.now() });
 
@@ -62,6 +74,7 @@ async function main(): Promise<void> {
 
   app.route('/api/auth', authRoutes);
   app.route('/api/bots', botRoutes);
+  app.route('/api/plugins', pluginRoutes);
   app.route('/api/billing', billingRoutes);
   app.route('/api', miscRoutes);
 

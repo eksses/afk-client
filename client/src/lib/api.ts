@@ -1,4 +1,12 @@
 import type { Bot, ChatLine, PlanCard, Quota, ServerStatus, Template, User } from './types';
+import type {
+  BotPluginsResponse,
+  InstalledPlugin,
+  PluginCatalogue,
+  PluginNode,
+  PluginRepository,
+  PluginReview
+} from './plugins';
 
 /**
  * API client. Same code path for browser, PWA, Tauri and Capacitor.
@@ -133,6 +141,69 @@ export const api = {
     request<{ user: User; licenseKey: string }>('/billing/demo-activate', { method: 'POST', body: '{}' }),
   activateLicense: (key: string) =>
     request<{ user: User }>('/billing/license/activate', { method: 'POST', body: JSON.stringify({ key }) }),
+
+  /* ── plugins ──────────────────────────────────────────────────────── */
+  listPlugins: () =>
+    request<{ plugins: InstalledPlugin[]; repositories: PluginRepository[] }>('/plugins'),
+  pluginCatalogue: () => request<PluginCatalogue>('/plugins/catalogue'),
+  pluginDetail: (id: string) => request<{ plugin: InstalledPlugin }>(`/plugins/${encodeURIComponent(id)}`),
+  deletePlugin: (id: string, force = false) =>
+    request<{ ok: true }>(`/plugins/${encodeURIComponent(id)}${force ? '?force=1' : ''}`, { method: 'DELETE' }),
+
+  /** First call returns the permission review; pass confirm to save it. */
+  installPluginFile: (archive: string, confirmPermissions = false) =>
+    request<{ review: PluginReview; needsConfirmation?: boolean; plugin?: InstalledPlugin; upgraded?: boolean }>(
+      '/plugins/install',
+      { method: 'POST', body: JSON.stringify({ archive, confirmPermissions }) }
+    ),
+  installPluginUrl: (url: string, checksum?: string, confirm = false) =>
+    request<{ review: PluginReview; needsConfirmation?: boolean; plugin?: InstalledPlugin; upgraded?: boolean }>(
+      '/plugins/install/url',
+      { method: 'POST', body: JSON.stringify({ url, checksum, confirm }) }
+    ),
+
+  pluginRepositories: () => request<{ repositories: PluginRepository[] }>('/plugins/repositories'),
+  addPluginRepository: (url: string) =>
+    request<{ repository: PluginRepository; preview: { slug: string; name: string; description: string }[] }>(
+      '/plugins/repositories',
+      { method: 'POST', body: JSON.stringify({ url }) }
+    ),
+  syncPluginRepository: (id: string) =>
+    request<{ ok: true; plugins: number }>(`/plugins/repositories/${id}/sync`, { method: 'POST' }),
+  removePluginRepository: (id: string) =>
+    request<{ ok: true }>(`/plugins/repositories/${id}`, { method: 'DELETE' }),
+  installFromRepository: (id: string, slug: string) =>
+    request<{ plugin: InstalledPlugin; review?: PluginReview; builtIn?: boolean }>(`/plugins/repositories/${id}/install`, {
+      method: 'POST',
+      body: JSON.stringify({ slug })
+    }),
+
+  botPlugins: (botId: string) => request<BotPluginsResponse>(`/plugins/bots/${botId}`),
+  addBotPlugin: (botId: string, pluginId: string, config?: Record<string, unknown>) =>
+    request<{ binding: { id: string } }>(`/plugins/bots/${botId}`, {
+      method: 'POST',
+      body: JSON.stringify({ pluginId, enabled: true, config })
+    }),
+  updateBotPlugin: (
+    botId: string,
+    pluginId: string,
+    patch: { enabled?: boolean; config?: Record<string, unknown> }
+  ) =>
+    request<{ binding: { id: string } }>(`/plugins/bots/${botId}/${encodeURIComponent(pluginId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch)
+    }),
+  removeBotPlugin: (botId: string, pluginId: string) =>
+    request<{ ok: true }>(`/plugins/bots/${botId}/${encodeURIComponent(pluginId)}`, { method: 'DELETE' }),
+  runPluginAction: (botId: string, pluginId: string, action: string, payload?: unknown) =>
+    request<{ ok: true; requestId: string }>(
+      `/plugins/bots/${botId}/${encodeURIComponent(pluginId)}/action`,
+      { method: 'POST', body: JSON.stringify({ action, payload }) }
+    ),
+  pluginState: (botId: string, pluginId: string) =>
+    request<{ state: Record<string, unknown> | null; nodes: PluginNode[] }>(
+      `/plugins/bots/${botId}/${encodeURIComponent(pluginId)}/state`
+    ),
 
   settings: () => request<{ settings: Record<string, string> }>('/settings'),
   saveSettings: (settings: Record<string, string>) =>

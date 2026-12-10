@@ -159,3 +159,120 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   PRIMARY KEY (user_id, bot_id, mode, day)
 );
 `;
+
+/**
+ * Phase 2: plugin tables. Appended as a separate export so the Phase 1 schema
+ * string stays untouched, and both dialects share identical column shapes.
+ */
+export const pluginSchemaSqlite = `
+CREATE TABLE IF NOT EXISTS plugins (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  source_type TEXT NOT NULL DEFAULT 'community',
+  repo_url TEXT,
+  verified INTEGER NOT NULL DEFAULT 0,
+  manifest_json TEXT NOT NULL,
+  code TEXT NOT NULL,
+  permissions_json TEXT NOT NULL DEFAULT '[]',
+  ui_json TEXT NOT NULL DEFAULT '[]',
+  checksum TEXT NOT NULL,
+  owner_user_id TEXT,
+  installed_at TEXT NOT NULL,
+  UNIQUE (owner_user_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_plugins_slug ON plugins(slug);
+
+CREATE TABLE IF NOT EXISTS plugin_repositories (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'community',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_synced_at TEXT,
+  last_error TEXT,
+  plugin_count INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (owner_user_id, url)
+);
+
+CREATE TABLE IF NOT EXISTS bot_plugins (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  plugin_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  runtime_state TEXT NOT NULL DEFAULT 'idle',
+  last_error TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE (bot_id, plugin_id),
+  FOREIGN KEY (bot_id) REFERENCES mc_bots(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_bot_plugins_bot ON bot_plugins(bot_id);
+
+CREATE TABLE IF NOT EXISTS plugin_storage (
+  plugin_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, bot_id, key)
+);
+`;
+
+export const pluginSchemaPostgres = `
+CREATE TABLE IF NOT EXISTS plugins (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  source_type TEXT NOT NULL DEFAULT 'community',
+  repo_url TEXT,
+  verified INTEGER NOT NULL DEFAULT 0,
+  manifest_json TEXT NOT NULL,
+  code TEXT NOT NULL,
+  permissions_json TEXT NOT NULL DEFAULT '[]',
+  ui_json TEXT NOT NULL DEFAULT '[]',
+  checksum TEXT NOT NULL,
+  owner_user_id TEXT,
+  installed_at TEXT NOT NULL,
+  UNIQUE (owner_user_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_plugins_slug ON plugins(slug);
+
+CREATE TABLE IF NOT EXISTS plugin_repositories (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'community',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_synced_at TEXT,
+  last_error TEXT,
+  plugin_count INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (owner_user_id, url)
+);
+
+CREATE TABLE IF NOT EXISTS bot_plugins (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES mc_bots(id) ON DELETE CASCADE,
+  plugin_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  runtime_state TEXT NOT NULL DEFAULT 'idle',
+  last_error TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE (bot_id, plugin_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bot_plugins_bot ON bot_plugins(bot_id);
+
+CREATE TABLE IF NOT EXISTS plugin_storage (
+  plugin_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, bot_id, key)
+);
+`;

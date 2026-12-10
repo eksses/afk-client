@@ -7,7 +7,9 @@ import { config } from '../config.js';
 import { decryptSecret } from '../lib/secrets.js';
 import { BedrockEngine } from './engines/bedrockEngine.js';
 import { JavaEngine } from './engines/javaEngine.js';
-import type { BotEngine, EngineConfig, WorkerOutbound } from './engines/types.js';
+import type { BotEngine, EngineConfig, WorkerInbound, WorkerOutbound } from './engines/types.js';
+import type { WorkerPluginRuntime } from './pluginRuntime.js';
+import type { SandboxEvent } from '../plugins/types.js';
 
 export interface RunnerHooks {
   onEvent(botId: string, event: EngineEvent): void;
@@ -15,6 +17,8 @@ export interface RunnerHooks {
   /** Called once a second while a cloud bot is online, for quota metering. */
   onCloudTick(botId: string, userId: string): void;
   onStopped(botId: string, reason: string): void;
+  /** Phase 2: a plugin event from this bot's sandbox host. */
+  onPluginEvent?(botId: string, event: SandboxEvent): void;
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +47,8 @@ export class BotRunner {
   private cloudMeter: NodeJS.Timeout | null = null;
   private attempt = 0;
   private readonly logRing: string[] = [];
+  /** Set by the manager in in-process mode; the worker owns its own copy. */
+  private runtime: WorkerPluginRuntime | null = null;
 
   constructor(
     private readonly record: BotRecord,
@@ -161,6 +167,9 @@ export class BotRunner {
       case 'log':
         this.log(message.line);
         break;
+      case 'plugin':
+        this.hooks.onPluginEvent?.(this.record.id, message.event as SandboxEvent);
+        break;
     }
   }
 
@@ -175,7 +184,9 @@ export class BotRunner {
       onGameOver: (reason: string, canReconnect: boolean) => {
         if (canReconnect) this.scheduleReconnect(reason);
       },
-      onLog: (line: string) => this.log(line)
+      onLog: (line: string) => this.log(line),
+      // Game events reach the in-process sandboxes directly.
+      onPluginEvent: (name: string, payload: unknown) => this.runtime?.dispatch(name, payload)
     };
   }
 
@@ -263,6 +274,26 @@ export class BotRunner {
     else this.engine?.sendChat(text);
   }
 
+  /** In-process plugin host (only used when worker isolation is off). */
+  usePluginRuntime(runtime: WorkerPluginRuntime): void {
+    this.runtime = runtime;
+  }
+
+  /** Sends one plugin control message to whichever side owns the sandboxes. */
+  pluginCommand(message: WorkerInbound): boolean {
+    if (this.worker) {
+      this.worker.postMessage(message);
+      return true;
+    }
+    if (this.runtime) {
+      void this.runtime.apply(message).catch((error) => {
+        this.hooks.onLog(this.record.id, `Plugin command failed: ${(error as Error).message}`);
+      });
+      return true;
+    }
+    return false;
+  }
+
   setPreset(preset: AfkPreset): void {
     if (this.worker) this.worker.postMessage({ t: 'preset', preset });
     else this.engine?.setAfkPreset(preset);
@@ -283,6 +314,8 @@ export class BotRunner {
     }
     await this.engine?.stop().catch(() => {});
     this.engine = null;
+    await this.runtime?.dispose().catch(() => {});
+    this.runtime = null;
     this.updateStatus('offline', 'Stopped by you');
   }
 }

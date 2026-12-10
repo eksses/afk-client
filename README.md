@@ -29,7 +29,12 @@ AFK Studio
 │       │       ├── bedrockEngine.ts   bedrock-protocol: chat, movement packets
 │       │       ├── afkLoop.ts         human-like movement presets
 │       │       └── authWatcher.ts     /login and /register answers
-│       ├── http/              routes: auth, bots, billing, status, settings
+│       ├── plugins/           plugin host: sandbox, installer, scanner, UI schema
+│       │   ├── sandbox.ts     one vm context per plugin, no host objects
+│       │   ├── installer.ts   zip / url / repo installs, caps, path checks
+│       │   ├── host.ts        sandboxes for one bot, inside its worker
+│       │   └── official/      the three plugins that ship with the app
+│       ├── http/              routes: auth, bots, plugins, billing, status, settings
 │       ├── services/          bot normalisation, quotas, usage meter
 │       └── ws/liveSocket.ts   authenticated live chat + status feed
 ├── client/                    React 19 + Vite + Tailwind v4 + Lucide PWA
@@ -58,8 +63,8 @@ Open <http://localhost:5173>, create an account, then add a bot.
 - Every bot runs in its own worker thread by default, so a crash or memory spike
   in one server's session can never take down the API or other players' bots.
   Set `BOT_ISOLATION=false` only when debugging.
-- Engine checks run offline: `npm run smoke` (20 assertions covering error copy,
-  address parsing, the AFK loop and auto-login).
+- Engine checks run offline: `npm run smoke` (29 assertions covering error copy,
+  address parsing, the AFK loop, auto-login and plugin install safety).
 - Demo account if you want to skip signup: `npm run seed` then sign in with
   `demo@afk.studio` / `demo12345`.
 
@@ -69,6 +74,28 @@ A bot pointing at a hostname that does not resolve shows the full loop: the
 status pill goes **Joining → Reconnecting**, the hint reads *"That server
 address could not be found. Check the spelling."*, and the developer log keeps
 the raw `ENOTFOUND` line for you.
+
+## Plugins
+
+Three work out of the box: **Health Guard** (eats before food runs out),
+**Chat Responder** (answers a keyword, counts what it hears) and **AFK
+Patroller** (small movement on a timer). Open **Plugins** in the sidebar to see
+the library, then add one to a bot from that bot's page.
+
+- Plugins are installed once per account and switched on **per bot**.
+- Each one runs inside that bot's worker thread, in a `vm` context with no
+  `require`, `process`, filesystem or sockets. It can only do what it declares,
+  and you see that list before anything is saved.
+- Panels are drawn from a fixed set of rows, bars, lists and buttons — a plugin
+  cannot inject HTML or load an image.
+- Install from a `.zip`, from an https link (optional `sha256:` checksum), or
+  from a community `registry.json` repository.
+- A plugin that crashes is switched off for that bot and reported on its page.
+  The bot itself keeps running.
+
+Writing one is one `manifest.json` plus one JavaScript file — see
+[docs/PLUGINS.md](docs/PLUGINS.md) for the API, permissions and the panel node
+types.
 
 ## Configuration
 
@@ -173,6 +200,13 @@ GET  /api/bots                          POST /api/bots
 GET  /api/bots/:id                      PATCH /api/bots/:id   DELETE /api/bots/:id
 POST /api/bots/:id/start | /stop | /chat | /test
 GET  /api/bots/:id/chat | /logs
+GET  /api/plugins                       GET /api/plugins/catalogue
+POST /api/plugins/install | /install/url
+GET  /api/plugins/bots/:botId           POST /api/plugins/bots/:botId
+PATCH|DELETE /api/plugins/bots/:botId/:pluginId
+POST /api/plugins/bots/:botId/:pluginId/action
+GET  /api/plugins/repositories          POST /api/plugins/repositories
+POST /api/plugins/repositories/:id/sync | /install
 GET  /api/billing/plans | /quota        POST /api/billing/checkout | /webhook
 POST /api/billing/license/activate      GET /api/status
 WS   /ws?token=…                        subscribe { t: 'subscribe', botId }

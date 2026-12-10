@@ -52,6 +52,8 @@ export interface IDataStore {
     set(userId: string, key: string, value: string): Promise<void>;
     all(userId: string): Promise<Record<string, string>>;
   };
+  /** Phase 2: plugins, repositories, bot bindings and scoped KV storage. */
+  plugins?: import('./pluginStore.js').PluginStore;
   close(): Promise<void>;
   info: DbInfo;
 }

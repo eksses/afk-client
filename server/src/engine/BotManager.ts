@@ -4,6 +4,9 @@ import type { AfkPreset, BotLiveState, BotRecord, ChatLine, EngineEvent } from '
 
 import type { Database } from '../db/index.js';
 import { notifyKick } from '../services/alerts.js';
+import { PluginController } from '../plugins/controller.js';
+import { WorkerPluginRuntime } from './pluginRuntime.js';
+import { config } from '../config.js';
 
 export interface EngineSubscriber {
   (botId: string, event: EngineEvent | { type: 'log'; line: string }): void;
@@ -21,10 +24,28 @@ export class BotManager {
   private records = new Map<string, BotRecord>();
   private statusTimer = new Map<string, NodeJS.Timeout>();
   private db: Database | null = null;
+  /** Phase 2: bridges the API to the plugin sandboxes inside each bot. */
+  readonly plugins: PluginController | null = null;
 
-  /** Gives the manager a history store so chat survives a reload. */
+  /**
+   * Gives the manager a history store so chat survives a reload. The plugin
+   * controller is created here because it needs the same database.
+   */
   attachDatabase(db: Database): void {
     this.db = db;
+    (this as { plugins: PluginController | null }).plugins = new PluginController(db, {
+      broadcast: (botId, event) => this.broadcast(botId, event as unknown as EngineEvent),
+      isRunning: (botId) => this.isRunning(botId),
+      sendToWorker: (botId, message) => {
+        const runner = this.runners.get(botId);
+        if (!runner) return false;
+        return runner.pluginCommand(message as Parameters<BotRunner['pluginCommand']>[0]);
+      }
+    });
+  }
+
+  private get pluginController(): PluginController | null {
+    return this.plugins;
   }
 
   subscribe(fn: EngineSubscriber): () => void {
@@ -134,6 +155,9 @@ export class BotManager {
         if (runner && runner.live.status === 'offline') {
           this.runners.delete(botId);
         }
+      },
+      onPluginEvent: (botId, event) => {
+        this.pluginController?.handleWorkerEvent(botId, event as unknown as Parameters<PluginController['handleWorkerEvent']>[1]);
       }
     };
 
@@ -141,6 +165,20 @@ export class BotManager {
     this.runners.set(record.id, runner);
     this.records.set(record.id, record);
     this.logs.set(record.id, []);
+
+    // Without worker isolation the sandboxes live in this process instead.
+    if (!config.engine.isolateWorkers) {
+      const runtime = new WorkerPluginRuntime(
+        record.id,
+        (event) => hooks.onPluginEvent?.(record.id, event),
+        (line) => hooks.onLog(record.id, line),
+        (pluginId, key, value) => {
+          void this.db?.store.plugins?.storage.set(pluginId, record.id, key, value).catch(() => {});
+        }
+      );
+      await this.seedPluginStorage(runtime, record.id);
+      runner.usePluginRuntime(runtime);
+    }
 
     try {
       await runner.start();
@@ -155,7 +193,21 @@ export class BotManager {
       throw error;
     }
 
+    // Push the plugins that were enabled when the bot was last stopped.
+    await this.pluginController?.syncBot(record.id).catch(() => {});
+
     return runner.live;
+  }
+
+  /** Pre-loads durable per-bot KV so plugins see last session's values. */
+  private async seedPluginStorage(runtime: WorkerPluginRuntime, botId: string): Promise<void> {
+    const store = this.db?.store.plugins;
+    if (!store) return;
+    const bindings = await store.botPlugins.listForBot(botId).catch(() => []);
+    for (const binding of bindings) {
+      const values = await store.storage.list(binding.pluginId, botId).catch(() => ({}));
+      if (Object.keys(values).length) runtime.seedStorage(binding.pluginId, values);
+    }
   }
 
   async stop(botId: string): Promise<void> {
@@ -164,9 +216,16 @@ export class BotManager {
     await runner.stop();
     this.runners.delete(botId);
     this.records.delete(botId);
+    // Plugins are no longer running; leave an honest runtime state behind.
+    await this.pluginController?.markIdle(botId).catch(() => {});
     const pending = this.statusTimer.get(botId);
     if (pending) clearTimeout(pending);
     this.statusTimer.delete(botId);
+  }
+
+  /** Drops cached plugin UI state when a bot is removed entirely. */
+  forgetPlugins(botId: string): void {
+    this.pluginController?.forget(botId);
   }
 
   async stopAll(): Promise<void> {

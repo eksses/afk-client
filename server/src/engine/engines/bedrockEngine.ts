@@ -3,7 +3,7 @@ import type { ChatLine } from '../../types.js';
 import { friendlyKickReason, friendlyNetworkError, stripColors } from '../../lib/friendly.js';
 import { AfkLoop, type AfkActor } from './afkLoop.js';
 import { AuthWatcher } from './authWatcher.js';
-import type { BotEngine, EngineConfig, EngineEvents } from './types.js';
+import type { BotEngine, EngineConfig, EngineEvents, PluginAction } from './types.js';
 
 /** The slice of bedrock-protocol's client we rely on. */
 interface BedrockClient {
@@ -44,6 +44,27 @@ export class BedrockEngine implements BotEngine {
 
   isOnline(): boolean {
     return Boolean(this.client) && !this.stopped;
+  }
+
+  applyPluginAction(action: PluginAction): void {
+    if (this.stopped) return;
+    try {
+      if (action.kind === 'jump') this.sendMovement(0x20);
+      else if (action.kind === 'look') {
+        this.yaw = ((Number(action.yaw) || 0) * Math.PI) / 180;
+        this.pitch = ((Number(action.pitch) || 0) * Math.PI) / 180;
+        this.sendLook();
+      } else if (action.kind === 'walk') {
+        this.sendMovement(0x08);
+        setTimeout(() => this.sendMovement(0), 1_000);
+      }
+    } catch {
+      /* connection closed */
+    }
+  }
+
+  pluginSnapshot(): Record<string, unknown> {
+    return { username: this.config.username, online: this.isOnline(), health: null, food: null, position: null, playersOnline: 0 };
   }
 
   async start(): Promise<void> {
@@ -93,6 +114,7 @@ export class BedrockEngine implements BotEngine {
       this.events.onStatus('online', 'Spawned in and ready');
       this.events.onSession('joined', `Joined ${this.config.host}`);
       this.events.onLog('Bedrock client spawned');
+      this.events.onPluginEvent?.('spawn', { position: null });
 
       if (this.config.joinCommand) {
         this.joinTimer = setTimeout(() => {
@@ -129,6 +151,9 @@ export class BedrockEngine implements BotEngine {
       const message = stripColors(packet.message ?? '').trim();
       if (!message) return;
       this.auth.handleMessage(message);
+      if (packet.type === 'chat') {
+        this.events.onPluginEvent?.('chat', { sender: packet.source_name || 'Server', message, kind: 'chat' });
+      }
       const kind: ChatLine['kind'] = packet.type === 'chat' ? 'chat' : 'system';
       this.events.onChat({
         id: randomUUID(),

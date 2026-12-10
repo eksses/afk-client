@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
 import { BotForm } from '../components/BotForm';
+import { BotPlugins } from '../components/plugins/BotPlugins';
 import { ChatConsole } from '../components/ChatConsole';
 import { LogDrawer } from '../components/LogDrawer';
 import { PageHeader } from '../components/AppShell';
@@ -556,6 +557,10 @@ export function BotConsole() {
             </div>
           </Card>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <BotPlugins botId={bot.id} running={running} />
       </div>
 
       {editing ? (

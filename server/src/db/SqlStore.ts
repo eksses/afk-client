@@ -7,7 +7,8 @@ import type {
 } from '../types.js';
 import type { IDataStore, UsageRow } from './repositories.js';
 import type { SqlDriver } from './sqlDriver.js';
-import { postgresSchema, sqliteSchema } from './schema.js';
+import { PluginStore } from './pluginStore.js';
+import { pluginSchemaPostgres, pluginSchemaSqlite, postgresSchema, sqliteSchema } from './schema.js';
 
 interface UserRow {
   id: string;
@@ -134,8 +135,11 @@ function toDbValue(value: unknown): unknown {
  */
 export class SqlStore implements IDataStore {
   readonly info: DbInfo;
+  /** Phase 2 plugin tables, sharing the same driver as the rest of the store. */
+  readonly plugins: PluginStore;
 
   constructor(private readonly db: SqlDriver) {
+    this.plugins = new PluginStore(db);
     this.info =
       db.dialect === 'sqlite'
         ? {
@@ -154,8 +158,10 @@ export class SqlStore implements IDataStore {
           };
   }
 
+
   async migrate(): Promise<void> {
     await this.db.exec(this.db.dialect === 'sqlite' ? sqliteSchema : postgresSchema);
+    await this.db.exec(this.db.dialect === 'sqlite' ? pluginSchemaSqlite : pluginSchemaPostgres);
   }
 
   users = {

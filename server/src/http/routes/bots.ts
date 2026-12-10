@@ -101,6 +101,7 @@ botRoutes.delete('/:id', async (c) => {
   const { store, history } = getServices().db;
   const { manager } = getServices();
   await manager.stop(bot.id);
+  manager.forgetPlugins(bot.id);
   await history.clearChat(bot.id);
   await store.bots.remove(bot.id);
   return c.json({ ok: true });

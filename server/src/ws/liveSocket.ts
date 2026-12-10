@@ -6,7 +6,7 @@ import type { BotManager } from '../engine/BotManager.js';
 import type { BotLiveState, ChatLine, EngineEvent } from '../types.js';
 
 interface LiveMessage {
-  t: 'live' | 'chat' | 'session' | 'log' | 'status' | 'ready' | 'error';
+  t: 'live' | 'chat' | 'session' | 'log' | 'status' | 'ready' | 'error' | 'plugin';
   botId?: string;
   [key: string]: unknown;
 }
@@ -71,6 +71,17 @@ export function attachLiveSocket(server: Server, manager: BotManager): WebSocket
         for (const line of manager.recentLogs(message.botId).slice(-40)) {
           send(socket, { t: 'log', botId: message.botId, line });
         }
+        // Plugins that are already running: replay their last UI state so the
+        // panels render immediately instead of waiting for the next tick.
+        const states = manager.plugins?.statesForBot(message.botId) ?? {};
+        for (const [pluginId, state] of Object.entries(states)) {
+          send(socket, {
+            t: 'plugin',
+            botId: message.botId,
+            pluginId,
+            event: { t: 'plugin:state', pluginId, state: { ...state, __nodes: manager.plugins?.nodesFor(message.botId, pluginId) ?? [] } }
+          });
+        }
         return;
       }
 
@@ -91,6 +102,11 @@ export function attachLiveSocket(server: Server, manager: BotManager): WebSocket
 
       if ((event as { type: string }).type === 'live') {
         send(client.socket, { t: 'live', botId, live: (event as { live: BotLiveState }).live });
+        continue;
+      }
+      if ((event as { type: string }).type === 'plugin') {
+        const pluginEvent = event as unknown as { botId: string; pluginId: string; event: unknown };
+        send(client.socket, { t: 'plugin', botId, pluginId: pluginEvent.pluginId, event: pluginEvent.event });
         continue;
       }
       if ((event as { type: string }).type === 'log') {

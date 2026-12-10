@@ -1,0 +1,61 @@
+{
+  "slug": "health-guard",
+  "name": "Health Guard",
+  "version": "1.2.0",
+  "author": "AFK Studio",
+  "description": "Watches health and hunger, asks the bot to eat before it gets risky, and shows a live status card on the bot page.",
+  "icon": "heart-pulse",
+  "entry": "index.js",
+  "permissions": ["bot:chat", "bot:events", "ui:slot"],
+  "config": [
+    {
+      "key": "threshold",
+      "label": "Eat when food drops to",
+      "type": "number",
+      "default": 14,
+      "min": 2,
+      "max": 20,
+      "step": 1,
+      "hint": "Out of 20. Higher means it eats earlier."
+    },
+    {
+      "key": "cooldownSeconds",
+      "label": "Wait between meals",
+      "type": "number",
+      "default": 60,
+      "min": 10,
+      "max": 600,
+      "step": 10,
+      "hint": "Stops the bot from eating constantly on a laggy server."
+    },
+    {
+      "key": "announce",
+      "label": "Say when it eats",
+      "type": "boolean",
+      "default": true,
+      "hint": "Sends one short chat line. Off keeps the bot silent."
+    },
+    {
+      "key": "note",
+      "label": "Chat prefix",
+      "type": "text",
+      "default": "",
+      "placeholder": "e.g. AFK:",
+      "hint": "Optional word in front of the message."
+    }
+  ],
+  "ui": [
+    {
+      "id": "status",
+      "title": "Health Guard",
+      "slot": "bot.page.panel",
+      "icon": "heart-pulse",
+      "actions": [
+        { "name": "eat-now", "label": "Eat now", "icon": "utensils", "variant": "secondary" },
+        { "name": "pause", "label": "Pause", "icon": "pause" },
+        { "name": "resume", "label": "Resume", "icon": "play" },
+        { "name": "reset", "label": "Reset counter", "icon": "rotate-ccw" }
+      ]
+    }
+  ]
+}

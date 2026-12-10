@@ -3,7 +3,7 @@ import type { ChatLine } from '../../types.js';
 import { friendlyKickReason, friendlyNetworkError, stripColors } from '../../lib/friendly.js';
 import { AfkLoop, type AfkActor } from './afkLoop.js';
 import { AuthWatcher } from './authWatcher.js';
-import type { BotEngine, EngineConfig, EngineEvents } from './types.js';
+import type { BotEngine, EngineConfig, EngineEvents, PluginAction } from './types.js';
 
 /** Prismarine chat JSON is not typed by mineflayer, so only walk what we need. */
 interface ChatComponent {
@@ -39,6 +39,7 @@ export class JavaEngine implements BotEngine {
   private stopped = false;
   private joinTimer: NodeJS.Timeout | null = null;
   private vitalsTimer: NodeJS.Timeout | null = null;
+  private walkTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly config: EngineConfig, private readonly events: EngineEvents) {
     this.auth = new AuthWatcher({
@@ -51,6 +52,63 @@ export class JavaEngine implements BotEngine {
 
   isOnline(): boolean {
     return Boolean(this.bot?.player);
+  }
+
+  /**
+   * Plugins can move the bot only through this narrow action set.
+   * They never receive the Mineflayer `bot` object.
+   */
+  applyPluginAction(action: PluginAction): void {
+    const bot = this.bot;
+    if (!bot || !bot.player) return;
+    try {
+      switch (action.kind) {
+        case 'jump':
+          bot.setControlState('jump', true);
+          setTimeout(() => bot.setControlState('jump', false), 250);
+          break;
+        case 'look':
+          void bot
+            .look((Number(action.yaw) || 0) * (Math.PI / 180), (Number(action.pitch) || 0) * (Math.PI / 180), true)
+            .catch(() => {});
+          break;
+        case 'walk': {
+          const direction = ['forward', 'back', 'left', 'right'].includes(action.direction)
+            ? action.direction
+            : 'forward';
+          bot.setControlState(direction, true);
+          if (this.walkTimer) clearTimeout(this.walkTimer);
+          // Bounded: a plugin cannot leave the bot walking forever.
+          this.walkTimer = setTimeout(() => {
+            bot.setControlState('forward', false);
+            bot.setControlState('back', false);
+            bot.setControlState('left', false);
+            bot.setControlState('right', false);
+          }, 1_000);
+          break;
+        }
+      }
+    } catch {
+      /* the bot went away between the check and the action */
+    }
+  }
+
+  pluginSnapshot(): Record<string, unknown> {
+    const bot = this.bot;
+    return {
+      username: this.config.username,
+      online: Boolean(bot?.player),
+      health: bot?.health ?? null,
+      food: bot?.food ?? null,
+      position: bot?.entity
+        ? {
+            x: Math.floor(bot.entity.position.x),
+            y: Math.floor(bot.entity.position.y),
+            z: Math.floor(bot.entity.position.z)
+          }
+        : null,
+      playersOnline: bot ? Object.keys(bot.players ?? {}).length : 0
+    };
   }
 
   async start(): Promise<void> {
@@ -151,6 +209,25 @@ export class JavaEngine implements BotEngine {
     bot.on('chat', (username: string, message: string) => {
       if (username === this.config.username) return;
       this.pushChat('chat', username, message);
+      this.events.onPluginEvent?.('chat', { sender: username, message, kind: 'chat' });
+    });
+
+    bot.on('entityHurt', (entity: { type?: string; username?: string; id?: number }) => {
+      if (!bot.entity) return;
+      const isSelf = entity.id === bot.entity.id;
+      this.events.onPluginEvent?.('entityHurt', {
+        self: isSelf,
+        type: entity.type ?? (entity.username ? 'player' : 'unknown'),
+        player: entity.username ?? null
+      });
+    });
+
+    bot.on('death', () => {
+      this.events.onPluginEvent?.('death', { position: this.pluginSnapshot().position });
+    });
+
+    bot.on('spawn', () => {
+      this.events.onPluginEvent?.('spawn', { position: this.pluginSnapshot().position });
     });
 
     bot.on('whisper', (username: string, message: string) => {
@@ -159,6 +236,10 @@ export class JavaEngine implements BotEngine {
 
     bot.on('health', () => {
       if (!bot.entity) return;
+      this.events.onPluginEvent?.('health', {
+        health: Math.round(bot.health ?? 0),
+        food: bot.food ?? null
+      });
       this.events.onVitals({
         health: Math.round(bot.health ?? 0),
         food: bot.food ?? null,
@@ -246,6 +327,8 @@ export class JavaEngine implements BotEngine {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    if (this.walkTimer) clearTimeout(this.walkTimer);
+    this.walkTimer = null;
     this.cleanup();
     try {
       this.bot?.quit('AFK Studio disconnected this bot');

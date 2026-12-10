@@ -53,7 +53,8 @@ A cloud outage never prevents the app from starting, which matters for the
 desktop build.
 
 The schema covers `users`, `mc_bots`, `subscriptions`, `settings`, `usage_daily`,
-plus `chat_lines` / `session_events` when Mongo is absent. Mongo collections are
+plus `chat_lines` / `session_events` when Mongo is absent, and — for plugins —
+`plugins`, `plugin_repositories`, `bot_plugins` and `plugin_storage`. Mongo collections are
 `chat_logs` and `session_events`, with a 30-day TTL index on chat.
 
 ## Bot engine
@@ -93,6 +94,34 @@ One socket per app session, shared by all screens through `LiveContext`.
   returning a sentence the UI can show as a toast.
 - Pro removes both limits, the sponsor card, and unlocks proxies and alerts.
 
+## Plugins
+
+```
+API process                  Worker thread (one per bot)
+───────────                  ───────────────────────────
+PluginController  ──post──▶  WorkerPluginRuntime
+  state cache                ├─ BotPluginHost
+  error → DB                 │   ├─ PluginSandbox (vm)  plugin A
+                             │   ├─ PluginSandbox (vm)  plugin B
+                             └─ JavaEngine / BedrockEngine
+```
+
+- Sandboxes live in the bot's worker, not the API process. A plugin therefore
+  needs two walls to reach the database or another player's bot.
+- Each `PluginSandbox` is its own `vm` context with fresh intrinsics. Its global
+  object is built from scratch: frozen `Object.prototype`, no `constructor`
+  property on the context global (which closes the
+  `globalThis.constructor.constructor` escape), no `require`/`process`/`Buffer`,
+  and a deep-frozen `ctx` object as the only entry point.
+- Everything outbound is a small JSON message (`plugin:chat`, `plugin:movement`,
+  `plugin:state`, `plugin:error`). Movement is the only thing a plugin can cause
+  on the game: one jump, one look, or a walk burst capped at one second.
+- UI is declarative. Sandboxes emit node lists against a closed schema;
+  `uiSchema.ts` sanitises them again on the way out, and the React renderer maps
+  each type to a fixed component. There is no HTML, style, image or link channel.
+- With `BOT_ISOLATION=false` the same `WorkerPluginRuntime` runs in the API
+  process instead, so development behaves identically without the extra thread.
+
 ## Security
 
 - Passwords: bcrypt. Sessions: HS256 JWT, 30 days.
@@ -102,3 +131,7 @@ One socket per app session, shared by all screens through `LiveContext`.
 - Hostnames are validated against a strict pattern; ports are clamped to 1–65535.
 - Stripe webhooks are verified with an HMAC over the raw body and a 5-minute
   timestamp window.
+- Plugin installs are capped (2 MB archive, 24 files, 512 KB per file), paths are
+  rejected if they leave the plugin folder, only `.js`/`.json`/`.md`/`.txt` are
+  kept, and a static scan blocks host access before anything reaches a sandbox.
+  Downloads are https-only with private/link-local addresses refused.

@@ -8,6 +8,7 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { BotConsole } from './pages/BotConsole';
 import { Presets } from './pages/Presets';
+import { Plugins } from './pages/Plugins';
 import { Hosting } from './pages/Hosting';
 import { Settings } from './pages/Settings';
 
@@ -30,6 +31,7 @@ function Shell() {
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="bots/:id" element={<BotConsole />} />
+          <Route path="plugins" element={<Plugins />} />
           <Route path="presets" element={<Presets />} />
           <Route path="hosting" element={<Hosting />} />
           <Route path="settings" element={<Settings />} />

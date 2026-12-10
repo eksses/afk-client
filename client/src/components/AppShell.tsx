@@ -6,6 +6,7 @@ import {
   Gauge,
   Menu,
   Moon,
+  Puzzle,
   Server,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -20,6 +21,7 @@ import { planLabel } from '../lib/format';
 
 const NAV = [
   { to: '/', label: 'My bots', icon: Boxes, end: true },
+  { to: '/plugins', label: 'Plugins', icon: Puzzle },
   { to: '/presets', label: 'AFK presets', icon: Table2 },
   { to: '/hosting', label: 'Hosting & plan', icon: Server },
   { to: '/settings', label: 'Settings', icon: SettingsIcon }
