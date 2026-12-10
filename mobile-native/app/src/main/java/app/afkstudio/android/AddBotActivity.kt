@@ -137,12 +137,18 @@ class AddBotActivity : AppCompatActivity() {
         }
 
         if (where == Where.CLOUD) {
+            // The cloud API takes host and port separately, and its preset list
+            // is its own. Sending an id it does not know would be rejected, so
+            // anything unrecognised is left to the server's default.
+            val (host, port) = hostAndPort(address)
             EngineLink.cloudAdd(Bundle().apply {
-                putString("address", address)
+                putString("host", host)
+                putInt("port", port)
                 putString("username", username)
                 putString("name", name.ifEmpty { username })
-                putString("preset", preset)
                 putString("edition", "bedrock")
+                putString("runMode", "cloud")
+                if (preset in CLOUD_PRESETS) putString("afkPreset", preset)
                 if (password.isNotEmpty()) putString("password", password)
             })
         } else {
@@ -152,10 +158,26 @@ class AddBotActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun hostAndPort(address: String): Pair<String, Int> {
+        val clean = address.trim().removePrefix("minecraft://").trimEnd('/')
+        val colon = clean.lastIndexOf(':')
+        // A single colon means host:port. More than one means a bare IPv6
+        // address, which has no port to split off.
+        if (colon > 0 && clean.indexOf(':') == colon) {
+            clean.substring(colon + 1).toIntOrNull()?.let { port ->
+                if (port in 1..65535) return clean.substring(0, colon) to port
+            }
+        }
+        return clean to 25565
+    }
+
     private val fallbackPreset = Preset("gentle", "Gentle", "Small movements now and then.")
 
     companion object {
         private const val EXTRA_WHERE = "where"
+
+        /** The presets the cloud server accepts. */
+        private val CLOUD_PRESETS = setOf("look_jump", "sneak_walk", "auto_swing", "still")
 
         fun open(context: Context, where: Where) {
             context.startActivity(Intent(context, AddBotActivity::class.java).putExtra(EXTRA_WHERE, where.name))
