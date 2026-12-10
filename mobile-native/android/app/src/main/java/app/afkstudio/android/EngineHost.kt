@@ -6,7 +6,6 @@ import android.os.Looper
 import android.util.Log
 import androidx.annotation.Keep
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReactApplicationContext
 import com.janeasystems.rn_nodejs_mobile.RNNodeJsMobileModule
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -64,11 +63,11 @@ object EngineHost {
         port = savedPort(app) ?: freePort()
         savePort(app, port)
 
-        val module = nodeModule(app)
+        val module = nodeModule()
         if (module == null) {
+            // Not an error: opening the app once is what creates the module, and
+            // this app opens its own window to add bots in the first place.
             started = false
-            Log.e(TAG, "The Node runtime module is unavailable")
-            emitError("The bot engine is not available in this build.")
             return
         }
 
@@ -126,20 +125,20 @@ object EngineHost {
     }
 
     /**
-     * The library keeps one module instance for the whole process. React creates
-     * it when the app opens; a service that starts at boot has to create one
-     * itself, which is why the fallback below exists.
+     * The library keeps one module instance for the whole process, and React
+     * creates it as soon as a window exists.
+     *
+     * There is deliberately no fallback that builds one here: the module needs a
+     * real React context, and inventing a subclass of an abstract class would be
+     * a lie that fails later, in the phone's logs, far from this file. Until a
+     * window has been opened once there is nothing to start, so the service
+     * waits for one instead.
      */
-    private fun nodeModule(app: Context): RNNodeJsMobileModule? {
-        RNNodeJsMobileModule._instance?.let { return it }
-        return try {
-            RNNodeJsMobileModule(ReactApplicationContext(app)).also {
-                RNNodeJsMobileModule._instance = it
-            }
-        } catch (error: Throwable) {
-            Log.e(TAG, "Could not create the Node module", error)
-            null
-        }
+    private fun nodeModule(): RNNodeJsMobileModule? {
+        val existing = RNNodeJsMobileModule._instance
+        if (existing != null) return existing
+        Log.d(TAG, "Waiting for the React context before starting the engine")
+        return null
     }
 
     private fun ensureConnected(app: Context) {
