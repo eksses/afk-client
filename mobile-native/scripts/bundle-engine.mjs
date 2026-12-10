@@ -115,9 +115,17 @@ async function pruneNodeModules(dir) {
     'benchmark',
     'coverage',
     '.github',
-    '.nyc_output'
+    '.nyc_output',
+    // Sample and fixture folders are the source of the asset-merger failure:
+    // prismarine-nbt ships sample/bigtest.nbt and sample/bigtest.nbt.gz, and
+    // AAPT2 sees the pair as the same asset twice. Nothing reads them.
+    'sample',
+    'samples',
+    'fixtures'
   ]);
-  const extensions = ['.ts', '.map', '.md', '.markdown', '.flow', '.tgz', '.log'];
+  // Binaries that are only test material. `.nbt` covers the same prismarine-nbt
+  // samples; `.gz` next to a same-named file is what AAPT2 objects to.
+  const extensions = ['.ts', '.map', '.md', '.markdown', '.flow', '.tgz', '.log', '.nbt'];
 
   // Type definitions and a cloud SDK are never loaded at runtime. `@azure` and
   // `rxjs` arrive through `prismarine-auth`; they cost 8 MB and are only used by
@@ -202,6 +210,29 @@ async function main() {
     ),
     'utf8'
   );
+
+  // AAPT2 refuses an asset tree where two files resolve to the same resource
+  // name (prismarine-nbt's sample/bigtest.nbt and bigtest.nbt.gz were the pair
+  // that broke the first build). Catch it here, where the message is readable.
+  const seen = new Map();
+  async function checkAssets(dir) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await checkAssets(full);
+        continue;
+      }
+      // AAPT2 only collapses a compression suffix: `bigtest.nbt.gz` becomes an
+      // asset named `bigtest.nbt`, which collides with the real one. Ordinary
+      // extensions (index.js next to index.d.ts) are distinct and fine.
+      const key = path.relative(target, full).replace(/\.(gz|bz2|xz|lz4|zst)$/, '');
+      if (seen.has(key)) {
+        throw new Error(`two assets resolve to ${key}: ${seen.get(key)} and ${full}`);
+      }
+      seen.set(key, full);
+    }
+  }
+  await checkAssets(target);
 
   const total = await sizeOf(target);
   console.log('');
