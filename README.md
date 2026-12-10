@@ -1,209 +1,229 @@
+<div align="center">
+
+<img src="docs/assets/hero.gif" alt="AFK Studio: a dashboard with three bots, one in game, one reconnecting, one offline" width="100%">
+
 # AFK Studio
 
-Keep a Minecraft server alive, hold an AFK spot, and read or send in-game chat
-from your phone, browser or desktop app — with bots running **on your own PC for
-free** or **24/7 in the cloud**.
+**Keep your Minecraft server awake.**
 
-Supports **Java Edition** (Mineflayer, offline or Microsoft accounts) and
-**Bedrock Edition** (`bedrock-protocol`, offline or Xbox Live).
+Run a bot on your own PC for free, or keep it online 24/7 in the cloud.
+Read the chat and type commands from your phone.
 
-```
-AFK Studio
-├── server/                    Hono API + bot engine (TypeScript, Node 20+)
-│   └── src/
-│       ├── index.ts           HTTP + WebSocket bootstrap, graceful shutdown
-│       ├── config.ts          every environment knob in one place
-│       ├── db/                storage abstraction: SQLite now, Neon+Mongo when configured
-│       │   ├── index.ts       auto-fallback: no DATABASE_URL -> SQLite
-│       │   ├── SqlStore.ts    one repository, two dialects (SQLite / PostgreSQL)
-│       │   ├── sqlDriver.ts   thin driver + optional better-sqlite3 accelerator
-│       │   ├── schema.ts      identical table shapes for both dialects
-│       │   ├── history.ts     chat history: SQLite locally, MongoDB in cloud
-│       │   └── repositories.ts  interfaces the API codes against
-│       ├── engine/
-│       │   ├── BotManager.ts  tracks every live bot, fans events to sockets
-│       │   ├── BotRunner.ts   reconnect backoff, cloud uptime metering, logs
-│       │   ├── botWorker.ts   worker_threads entry point (production isolation)
-│       │   └── engines/
-│       │       ├── javaEngine.ts      Mineflayer: chat, vitals, auto-eat
-│       │       ├── bedrockEngine.ts   bedrock-protocol: chat, movement packets
-│       │       ├── afkLoop.ts         human-like movement presets
-│       │       └── authWatcher.ts     /login and /register answers
-│       ├── plugins/           plugin host: sandbox, installer, scanner, UI schema
-│       │   ├── sandbox.ts     one vm context per plugin, no host objects
-│       │   ├── installer.ts   zip / url / repo installs, caps, path checks
-│       │   ├── host.ts        sandboxes for one bot, inside its worker
-│       │   └── official/      the three plugins that ship with the app
-│       ├── http/              routes: auth, bots, plugins, billing, status, settings
-│       ├── services/          bot normalisation, quotas, usage meter
-│       └── ws/liveSocket.ts   authenticated live chat + status feed
-├── client/                    React 19 + Vite + Tailwind v4 + Lucide PWA
-│   └── src/
-│       ├── pages/             My bots, Bot console, Presets, Hosting, Settings
-│       ├── components/        BotCard, BotForm (3-step wizard), ChatConsole,
-│       │                     LogDrawer, AdSlot, UpgradeModal, AppShell
-│       ├── state/             auth, live socket, toasts
-│       └── lib/               typed API client, formatting, Minecraft colour codes
-├── desktop/                   Tauri v2 shell (tray, sidecar, notifications)
-├── mobile/                    Capacitor config for Android and iOS
-└── scripts/dev.mjs            one command to run both processes
-```
+<sub>Java + Bedrock · Windows, macOS, Linux · your data stays on your machine</sub>
 
-## Quick start (local mode, zero setup)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Plugins](#plugins) · [Admin panel](#admin-panel) · [Cloud mode](#keeping-it-online) · [Config](#configuration)
+
+</div>
+
+---
+
+## The problem, in one line
+
+Minecraft servers go to sleep when nobody is online. You do not want to leave your
+PC running all night, and you do not want to sit and stare at a server list.
+
+AFK Studio joins the server as a normal player and keeps the session alive. It
+reconnects on its own. It answers login prompts. It moves just enough to look
+like a person instead of a statue.
+
+## What you get
+
+| | |
+| --- | --- |
+| **Free, on your PC** | Unlimited bots, one Node process, one small database file. Nothing to sign up for. |
+| **Or always on** | Point the same app at a cloud server and bots stay online with every browser closed. |
+| **Chat from anywhere** | Live chat in the browser, plus a desktop app and a phone app. |
+| **Login handled** | Answers `/login` and `/register` on AuthMe-style servers. |
+| **It recovers** | Waits 5 seconds, then 10, then 20 — up to a minute — and tries again. Kicked, restarted, timed out, it comes back. |
+| **You stay in control** | Passwords are encrypted, never returned by the API, and nothing is sent to a third party. |
+
+<img src="docs/assets/modes.png" alt="One interface talks to the same bot engine, whether bots run on your PC or in the cloud" width="100%">
+
+## Quick start
+
+You need **Node 20.6 or newer**. That is the whole list. No database, no Docker, no account.
 
 ```bash
+git clone https://github.com/eksses/afk-client.git afk-studio
+cd afk-studio
 npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>, create an account, then add a bot.
+Open <http://localhost:5173>. Add a bot with four fields — a name, the edition,
+the server address and the username you want it to use — then press **Join**.
 
-- `DB_MODE` defaults to `local`: the database is `server/data/mc-afk.db`, created
-  on first launch with `node:sqlite`. No Postgres, no Mongo, no compiler.
-- Every bot runs in its own worker thread by default, so a crash or memory spike
-  in one server's session can never take down the API or other players' bots.
-  Set `BOT_ISOLATION=false` only when debugging.
-- Engine checks run offline: `npm run smoke` (29 assertions covering error copy,
-  address parsing, the AFK loop, auto-login and plugin install safety).
-- Demo account if you want to skip signup: `npm run seed` then sign in with
-  `demo@afk.studio` / `demo12345`.
+That is it. On first launch the app creates `server/data/mc-afk.db` and an admin
+account so you can open the settings panel straight away.
 
-### Try it without a real server
+> **Just want to look around?** Run `npm run seed` first. It creates a demo account
+> (`demo@afk.studio` / `demo12345`) with one bot already in it.
 
-A bot pointing at a hostname that does not resolve shows the full loop: the
-status pill goes **Joining → Reconnecting**, the hint reads *"That server
-address could not be found. Check the spelling."*, and the developer log keeps
-the raw `ENOTFOUND` line for you.
+> **No server to test with?** Point a bot at a hostname that does not exist. The
+> card goes *Joining* → *Reconnecting* and the hint says *"That server address could
+> not be found. Check the spelling."* — the whole loop, safely.
+
+## What pressing Join looks like
+
+<img src="docs/assets/flow.gif" alt="Four states: joining, in game, reconnecting, back in game" width="100%">
+
+You press the button once. Everything after that is the app's job.
+
+If something goes wrong, you get a sentence, not a stack trace:
+
+- *"That server address could not be found. Check the spelling."*
+- *"Token rejected — click to fix"*
+- *"Waiting 10s before trying again (attempt 2)"*
+
+The raw error (`ENOTFOUND`, `ECONNREFUSED`, whatever it was) is kept in the
+**Developer logs** drawer for the day you actually want it.
+
+## How it works
+
+```
+Browser · desktop app · phone
+            │
+            ▼
+       Same API  ──────────►  Bot engine
+    (Hono + SQLite)           Mineflayer (Java)
+                              bedrock-protocol (Bedrock)
+```
+
+The interface never knows or cares where the bot is running. It makes the same
+calls either way.
+
+- **Your PC.** One Node process. Bots run in their own worker threads, so one
+  server's crash cannot take down the others.
+- **The cloud.** The same process on a small VPS, with Postgres and Mongo if you
+  set them up. If they are unreachable, it falls back to SQLite and keeps going
+  instead of refusing to start.
 
 ## Plugins
 
-Three work out of the box: **Health Guard** (eats before food runs out),
-**Chat Responder** (answers a keyword, counts what it hears) and **AFK
-Patroller** (small movement on a timer). Open **Plugins** in the sidebar to see
-the library, then add one to a bot from that bot's page.
+<img src="docs/assets/plugins.png" alt="Three plugin cards with permission chips and per-bot switches" width="100%">
 
-- Plugins are installed once per account and switched on **per bot**.
-- Each one runs inside that bot's worker thread, in a `vm` context with no
-  `require`, `process`, filesystem or sockets. It can only do what it declares,
-  and you see that list before anything is saved.
-- Panels are drawn from a fixed set of rows, bars, lists and buttons — a plugin
+Three plugins come with the app:
+
+| Plugin | What it does |
+| --- | --- |
+| **Health Guard** | Eats before hunger runs out. |
+| **Chat Responder** | Answers a keyword and counts what it hears. |
+| **AFK Patroller** | Small, human-looking movement on a timer. |
+
+A few rules make them safe to use:
+
+- Installed once per account, switched on **per bot**. One bot can run all three,
+  another can run none.
+- Each one runs inside that bot's worker thread, in a sandbox with no `require`,
+  no `process`, no filesystem and no sockets.
+- A plugin can only do what it declares, and you see that list **before** it is
+  saved.
+- Panels are drawn from a fixed set of rows, bars, lists and buttons. A plugin
   cannot inject HTML or load an image.
-- Install from a `.zip`, from an https link (optional `sha256:` checksum), or
-  from a community `registry.json` repository.
-- A plugin that crashes is switched off for that bot and reported on its page.
-  The bot itself keeps running.
+- If a plugin crashes, it is switched off for that bot and reported. The bot keeps
+  playing.
 
-Writing one is one `manifest.json` plus one JavaScript file — see
-[docs/PLUGINS.md](docs/PLUGINS.md) for the API, permissions and the panel node
-types.
-
-## Configuration
-
-Copy `server/.env.example` to `server/.env`. Nothing is required for local use.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PORT` | `4000` | API port |
-| `JWT_SECRET` | dev value | Session signing secret — change in production |
-| `DB_MODE` | `local` | `local` = SQLite, `cloud` = PostgreSQL + MongoDB |
-| `DATABASE_URL` | — | Neon PostgreSQL connection string. Missing = SQLite |
-| `MONGODB_URI` | — | Atlas URI for chat history. Missing = history in Postgres/SQLite |
-| `BOT_ISOLATION` | `true` | Run each bot in its own worker thread |
-| `BOT_MEMORY_LIMIT_MB` | `160` | Per-worker memory cap |
-| `FREE_CLOUD_MINUTES_PER_DAY` | `360` | Free cloud runtime per day |
-| `FREE_CLOUD_BOT_SLOTS` | `1` | Cloud bots on the free plan |
-| `STRIPE_SECRET_KEY` / `STRIPE_PRICE_PRO_MONTHLY` | — | Enable real checkout |
-| `STRIPE_WEBHOOK_SECRET` | — | Verifies `POST /api/billing/webhook` |
-| `DISCORD_ALERT_WEBHOOK` | — | Fallback alert channel for Pro users |
-| `ADMIN_EMAIL` | `admin@local` | Email for the admin created on first boot |
-| `ADMIN_PASSWORD` | `admin` | Password for that account. Change it in the panel |
-| `ADMIN_NAME` | `Administrator` | Display name for that account |
-| `SMTP_HOST` … `SMTP_REPLY_TO` | — | Optional email settings. The panel wins |
-
-The client reads `VITE_API_URL` when it is not served by the API itself.
+Writing one is a `manifest.json` plus one JavaScript file. See
+[docs/PLUGINS.md](docs/PLUGINS.md).
 
 ## Admin panel
 
-The first boot creates one administrator and prints it in the log:
+<img src="docs/assets/admin.png" alt="The admin overview with account counts, running bots, memory, health checks and recent activity" width="100%">
+
+The first boot prints this in the terminal:
 
 ```
 [admin] Sign in as admin / admin, then change the password in Admin.
 ```
 
 Sign in with the username `admin` (or the email `admin@local`) and open **Admin**
-in the sidebar — it only appears for accounts with admin rights. The panel has
-seven tabs:
+in the sidebar. It only appears for accounts that are allowed in.
 
 | Tab | What it is for |
 | --- | --- |
-| Overview | Accounts, bots, runtime, health checks, recent activity |
-| Accounts | Search, create, edit plan, pause, reset passwords, delete |
-| Email | SMTP host and credentials, test connection, send a test message |
-| Sponsors | Sponsor cards in the two reserved slots, plus AdSense ids |
-| Settings | Product name, signups, free-tier limits, maintenance notice, cleanup |
-| Your account | Change your password, email, display name and sign-in name |
-| Activity | Append-only log of every admin action |
+| **Overview** | Account and bot counts, memory, five health checks, recent activity. |
+| **Accounts** | Search, create, change plan, pause, reset passwords, delete. |
+| **Email** | Your mail server, a test connection and a test message. |
+| **Sponsors** | The two sponsor slots, plus AdSense ids if you prefer those. |
+| **Settings** | Product name, signups, free limits, maintenance notice. |
+| **Your account** | Password, email, display name, sign-in name. |
+| **Activity** | A plain list of every admin change. Nothing can be edited out. |
 
-Two things are deliberately hard to get wrong: the panel refuses to remove the
-last admin or to pause/delete the account you are signed in with (409), and the
-overview keeps a red banner until the default password has been changed.
+Two things are deliberately hard to get wrong:
 
-### Email
+- The panel refuses to remove the last admin, and refuses to pause, demote or
+  delete the account you are signed in with.
+- A red banner stays on the overview until the default password is changed.
 
-SMTP can be set in `server/.env` or in **Admin → Email**; the panel takes
-precedence and stores the password encrypted, so it is never returned to the
-browser. Gmail and Outlook need an app password. Outgoing mail is used for
-sponsorship enquiries, a notice when someone creates an account, and the test
-message in the panel. With email off, everything else still works.
+<details>
+<summary><b>Email settings</b></summary>
 
-### Ads and sponsorship
+Set your mail server in `server/.env`, or in **Admin → Email** — the panel wins
+and stores the password encrypted, so it is never sent back to the browser.
 
-Sponsors live in two fixed-height boxes the app already reserves — the sidebar
-and the card under the bot console. There are no popups, no interstitials, no
-autoplay and no layout shift, and Pro accounts do not see them unless a card
-targets everyone.
+Gmail and Outlook need an app password; normal passwords are refused by the
+provider, not by us. Mail is used for sponsorship enquiries, a notice when
+someone creates an account, and the test message button. With email off,
+everything else still works.
 
-Each card has a slot, an audience, a weight (how often it is picked when several
-fit a slot), an optional schedule and a link. Links and images must be `https`.
-AdSense can be switched on instead by entering a `ca-pub-…` client id and slot
-ids; units render inside the same boxes.
+</details>
 
-`POST /api/advertise` is the public form behind "sponsor this space". It is rate
-limited to five submissions per hour per address, stores each enquiry in the
-activity log and forwards it to the contact address.
+## Sponsors, without the mess
 
-## Admin API
+<img src="docs/assets/sponsor.png" alt="A fixed height sponsor card, with the rules listed beside it" width="100%">
 
-```
-GET  /api/site                          POST /api/advertise
-GET  /api/admin/overview | /me | /settings | /ads | /email | /audit | /diagnostics
-PATCH|POST /api/admin/me                POST /api/admin/me/password | /me/email
-PUT  /api/admin/settings | /ads | /email
-POST /api/admin/email/verify | /email/test | /prune
-GET  /api/admin/users                   POST /api/admin/users
-PATCH|DELETE /api/admin/users/:id       POST /api/admin/users/:id/password | /sessions
-```
+If you sell a slot, it lives in one of the two boxes the app already reserves: the
+sidebar and the card under the console. Both are fixed height.
 
-Every route below `/api/admin` requires an admin session, and every write is
-recorded in the activity log with the actor's email.
+- No popups, no interstitials, no autoplay, no layout shift.
+- Pro accounts do not see them at all, unless you say "everyone".
+- Links and images must be `https`. That is checked when you save.
+- Anyone can ask about a slot from the public card. Each enquiry is rate limited,
+  logged in the activity list and forwarded to the address you set.
 
-## Cloud mode (24/7 hosting)
+Prefer to run none? Turn them off. Nothing else changes.
 
-```bash
-# server .env
+## Configuration
+
+Copy `server/.env.example` to `server/.env`. **Nothing is required for local use.**
+
+| Variable | Default | What it changes |
+| --- | --- | --- |
+| `PORT` | `4000` | The API port. |
+| `JWT_SECRET` | dev value | Signs sessions. Change it before you deploy. |
+| `DB_MODE` | `local` | `local` uses SQLite. `cloud` uses Postgres + Mongo. |
+| `DATABASE_URL` | — | Postgres connection string. Missing means SQLite. |
+| `MONGODB_URI` | — | Mongo URI for chat history. Missing means history stays in SQL. |
+| `BOT_ISOLATION` | `true` | Give each bot its own worker thread. |
+| `BOT_MEMORY_LIMIT_MB` | `160` | Memory cap per bot. |
+| `FREE_CLOUD_MINUTES_PER_DAY` | `360` | Free cloud minutes per day. |
+| `FREE_CLOUD_BOT_SLOTS` | `1` | Free cloud bots per account. |
+| `ADMIN_EMAIL` | `admin@local` | The admin created on first boot. |
+| `ADMIN_PASSWORD` | `admin` | Its password. Change it in the panel. |
+| `ADMIN_NAME` | `Administrator` | Its display name. |
+| `SMTP_HOST` … `SMTP_REPLY_TO` | — | Optional mail settings. The panel wins. |
+| `STRIPE_SECRET_KEY` | — | Turns on real checkout. |
+| `STRIPE_PRICE_PRO_MONTHLY` | — | The Pro price. |
+| `STRIPE_WEBHOOK_SECRET` | — | Checks `POST /api/billing/webhook`. |
+| `DISCORD_ALERT_WEBHOOK` | — | A second alert channel for Pro users. |
+
+Settings in `ADMIN_*` only decide what gets **created**. An existing account is
+never overwritten, so a redeploy cannot reset your password.
+
+## Keeping it online
+
+Local mode stops when your PC sleeps. For 24/7, put the same code on a small
+server:
+
+```ini
+# server/.env
+NODE_ENV=production
+JWT_SECRET=<openssl rand -hex 32>
 DB_MODE=cloud
-DATABASE_URL=postgres://user:pass@ep-xxx.neon.tech/afk?sslmode=require
-MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/afk_studio
-JWT_SECRET=$(openssl rand -hex 32)
+DATABASE_URL=postgres://...neon.tech/neondb?sslmode=require
+MONGODB_URI=mongodb+srv://...mongodb.net/afk_studio
 BOT_ISOLATION=true
 ```
-
-Tables are created automatically on boot (idempotent `CREATE TABLE IF NOT
-EXISTS`). If the cloud database is unreachable the server logs the reason,
-falls back to SQLite, and keeps running rather than failing to start — the
-Hosting page shows a warning when that happens.
-
-Deploy with any Node host or a plain VPS:
 
 ```bash
 npm run build
@@ -211,96 +231,80 @@ NODE_ENV=production node server/dist/index.js
 # or: pm2 start server/dist/index.js --name afk-studio
 ```
 
-Put a TLS terminator (Caddy, Nginx, Cloudflare) in front so `wss://` works, and
-build the client with `VITE_API_URL=https://api.yourdomain.com`.
+Tables are created on first boot. Put Caddy, Nginx or Cloudflare in front so
+`wss://` works, and build the client with `VITE_API_URL=https://api.yourdomain.com`.
 
-## Desktop app (Tauri v2)
+Full walkthrough, including free database tiers: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-```bash
-cd desktop
-npm install
-npm run sidecar        # bundles the API + engine into one binary
-npm run build          # produces .msi / .dmg / .deb / .AppImage
-```
-
-The shell starts the bundled engine on launch, keeps running in the system tray
-when the window closes, offers auto-start on login, and stops the engine cleanly
-on quit. Icon set: `npm run icons` in `desktop/` generates every size from the
-512px PNG.
-
-## Mobile app (Capacitor)
-
-See [`mobile/README.md`](mobile/README.md). Short version:
+## Desktop and phone
 
 ```bash
+# Desktop app (Tauri v2): tray icon, auto-start, bundled engine
+cd desktop && npm install && npm run sidecar && npm run build
+
+# Android / iOS (Capacitor)
 npm run build --workspace client
-cd mobile && npm install && npx cap add android
-npx cap sync android && cd android && ./gradlew assembleRelease
+cd mobile && npm install && npx cap add android && npx cap sync android
 ```
+
+The desktop app keeps bots running after you close the window — it stays in the
+system tray until you quit it.
 
 ## Plans
 
 | | Free | Pro |
 | --- | --- | --- |
 | Bots on your PC | Unlimited | Unlimited |
-| Cloud bots | 1, 6 h/day | Unlimited 24/7 |
-| Sponsor card | One, fixed height, dismissible | None |
-| SOCKS5 proxy per bot | — | Yes |
+| Cloud bots | 1, 6 h/day | Unlimited, 24/7 |
+| Sponsor card | One, fixed size, dismissible | None |
+| Proxy per bot | — | SOCKS5 |
 | Discord alerts on kick | — | Yes |
 
-Billing works with Stripe when keys are present. Without keys, the plan dialog
-offers a clearly labelled demo activation so the whole flow (modal → Pro state →
-ads gone → unlimited cloud) can be tested end to end. License keys
-(`AFK-XXXX-XXXX-XXXX`) activate Pro on a desktop install with no account portal.
+Stripe turns on real checkout. Without keys, the upgrade dialog offers a clearly
+labelled demo activation so you can see the whole flow. Desktop installs can be
+activated with a license key (`AFK-XXXX-XXXX-XXXX`) instead of an account.
 
-## Tests
+## Checks
 
 ```bash
-npm run typecheck   # server + client, strict TypeScript
-npm run smoke       # engine and validation checks, no network needed
-npm run build       # production bundles for both
+npm run typecheck     # strict TypeScript, server + client
+npm run smoke         # engine and validation checks, no network needed
+npm run admin:smoke   # the admin API end to end, against a running server
+npm run build         # production bundles
 ```
 
-## API at a glance
+CI runs the first two on every push and pull request.
+
+## Project layout
 
 ```
-POST /api/auth/signup | /login          GET /api/auth/me
-GET  /api/bots                          POST /api/bots
-GET  /api/bots/:id                      PATCH /api/bots/:id   DELETE /api/bots/:id
-POST /api/bots/:id/start | /stop | /chat | /test
-GET  /api/bots/:id/chat | /logs
-GET  /api/plugins                       GET /api/plugins/catalogue
-POST /api/plugins/install | /install/url
-GET  /api/plugins/bots/:botId           POST /api/plugins/bots/:botId
-PATCH|DELETE /api/plugins/bots/:botId/:pluginId
-POST /api/plugins/bots/:botId/:pluginId/action
-GET  /api/plugins/repositories          POST /api/plugins/repositories
-POST /api/plugins/repositories/:id/sync | /install
-GET  /api/billing/plans | /quota        POST /api/billing/checkout | /webhook
-POST /api/billing/license/activate      GET /api/status
-GET  /api/site                          POST /api/advertise
-GET|PUT /api/admin/…  (admin only)      see Admin panel below
-WS   /ws?token=…                        subscribe { t: 'subscribe', botId }
+server/     API, bot engine, plugins, storage      (TypeScript, Node 20+)
+client/     React 19 + Vite + Tailwind app         (installable PWA)
+desktop/    Tauri v2 shell with a bundled engine
+mobile/     Capacitor project for Android and iOS
+docs/       Architecture, deployment, plugin guide
 ```
 
-## Design rules this codebase follows
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- Light, neutral palette (`#FAFAFA`, `#FFFFFF`, `#E5E7EB`, `#111827`, `#6B7280`)
-  with a single cobalt action colour and emerald/amber/rose status colours.
-  No gradients on content, no glass blur, no neon. Dark mode is a plain
-  neutral swap.
-- Four navigation tabs, four data points per bot card, 44px touch targets,
-  fixed-height skeletons and a 90px sponsor slot so the layout never shifts.
-- Raw errors stay in the **Developer logs** drawer. Users see sentences such as
-  *"Token rejected — click to fix"* or *"Waiting 10s before trying again"*.
-- No buzzwords anywhere in the interface copy.
+<details>
+<summary><b>A few things worth knowing</b></summary>
 
-## Notes
-
-- Bedrock uses `raknet-native`, which compiles on install. On minimal servers
-  run `npm rebuild raknet-native`; if it cannot build, Bedrock bots show a
+- **Bedrock** uses `raknet-native`, which compiles during install. On a minimal
+  server run `npm rebuild raknet-native`. If it cannot build, Bedrock bots show a
   plain explanation and Java bots keep working.
-- Server passwords are encrypted with AES-256-GCM using a key derived from
-  `JWT_SECRET` (or `ENCRYPTION_KEY`). They are never returned by the API.
-- Minecraft AFK bots are for keeping your own servers alive. Check the rules of
+- **Passwords** for game accounts are encrypted with AES-256-GCM using a key
+  derived from `JWT_SECRET` (or `ENCRYPTION_KEY`). The API never returns them.
+- **Design rules** this codebase follows: a light neutral palette with one blue
+  action colour, 44px touch targets, fixed-height placeholders, raw errors kept in
+  the logs drawer, and no buzzwords anywhere in the interface.
+- **Be fair.** AFK bots are for keeping your own servers alive. Check the rules of
   the server you play on.
+
+</details>
+
+---
+
+<div align="center">
+<sub>Built with TypeScript, Hono, React, Mineflayer and bedrock-protocol.</sub>
+</div>
