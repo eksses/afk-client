@@ -348,6 +348,91 @@
           android:src="@drawable/ic_shield" />
       </LinearLayout>
 
+      <!--
+        Where the app is configured from.
+
+        This row exists because "the app is controlled by a file in a
+        repository" is otherwise invisible, and invisible control is the thing
+        people are right to distrust. It says which file, says when it was last
+        read, and checks again on a tap: one row, three facts, and no way to
+        edit the address by accident.
+      -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/configured_from" />
+
+      <LinearLayout
+        android:id="@+id/configRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_4"
+        android:paddingTop="@dimen/space_2"
+        android:paddingEnd="@dimen/space_4"
+        android:paddingBottom="@dimen/space_2">
+
+        <ImageView
+          android:id="@+id/configIcon"
+          android:layout_width="20dp"
+          android:layout_height="20dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_refresh" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/configured_from_title"
+            android:textSize="15sp" />
+
+          <TextView
+            android:id="@+id/configLine"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <TextView
+          android:id="@+id/configCheck"
+          style="@style/Button.Outline"
+          android:layout_width="wrap_content"
+          android:layout_height="36dp"
+          android:layout_marginStart="@dimen/space_2"
+          android:text="@string/check_now"
+          android:textSize="13sp" />
+      </LinearLayout>
+
+      <!-- A pixel-wide determinate fill during a check. It either moves or it is
+           not there: an indeterminate spinner says nothing and never ends. -->
+      <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="@color/line">
+
+        <View
+          android:id="@+id/configProgress"
+          android:layout_width="0dp"
+          android:layout_height="match_parent"
+          android:background="@color/brand" />
+      </FrameLayout>
+
       <TextView
         android:id="@+id/version"
         style="@style/Text.Caption"

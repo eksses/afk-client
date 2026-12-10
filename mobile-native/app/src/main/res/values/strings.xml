@@ -186,4 +186,13 @@
   <string name="undo">Undo</string>
   <string name="deleted_note">The bot was removed. Its Minecraft account was not touched.</string>
 
+  <!-- Settings: where the app is configured from. -->
+  <string name="configured_from">Configuration</string>
+  <string name="configured_from_title">Published settings</string>
+  <string name="config_line">Last read %1$s · checked every %2$d hours</string>
+  <string name="config_never">Never read. Tap Check.</string>
+  <string name="config_checking">Checking…</string>
+  <string name="config_checked">Read from the repository just now.</string>
+  <string name="config_failed">Could not reach the repository. Keeping the last copy.</string>
+  <string name="config_revision">Revision %1$d · %2$s</string>
 </resources>
