@@ -95,7 +95,7 @@
   <string name="start_after_restart_short">After a reboot</string>
   <string name="allow">Allow</string>
   <string name="address">Address</string>
-  <string name="email">Email</string>
+  <string name="email">Email or username</string>
   <string name="password">Password</string>
   <string name="sign_in">Sign in</string>
   <string name="signing_in">Signing in…</string>
@@ -173,9 +173,6 @@
   <string name="in_use">In use</string>
   <string name="check_now">Check now</string>
   <string name="signed_in_as">Signed in as %1$s</string>
-  <string name="sign_out">Sign out</string>
-  <string name="email">Email or username</string>
-  <string name="password">Password</string>
   <string name="create_account">Create an account</string>
   <string name="have_account">I already have an account</string>
   <string name="sign_up_instead">New here? Create an account</string>

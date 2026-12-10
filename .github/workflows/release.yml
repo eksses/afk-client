@@ -81,6 +81,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
+      # Cheap and catches the two resource mistakes that have each cost a full
+      # build cycle: a duplicate string name, and a comment containing dashes.
+      - name: Android resources
+        run: node mobile-native/scripts/check-resources.mjs
+
   # ---------------------------------------------------------------------------
   # Android
   # ---------------------------------------------------------------------------

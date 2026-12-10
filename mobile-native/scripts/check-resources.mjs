@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+/**
+ * Catches resource problems that only aapt would otherwise report, minutes into
+ * a Gradle build.
+ *
+ * Two of them have already cost a full CI cycle each, and neither is visible in
+ * a diff:
+ *
+ *   - the same string name defined twice (one wins, and the last one added
+ *     usually has the wrong wording);
+ *   - a comment containing a run of dashes, which is not valid XML.
+ *
+ * Runs in under a second, before Gradle starts, and prints the file and the
+ * name so the fix is obvious.
+ *
+ * Usage: node mobile-native/scripts/check-resources.mjs [res-dir]
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+
+const res = path.resolve(process.argv[2] ?? 'mobile-native/app/src/main/res');
+
+/** Every XML file under res/, however deeply nested. */
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...walk(full));
+    else if (entry.endsWith('.xml')) out.push(full);
+  }
+  return out;
+}
+
+const problems = [];
+const strings = new Map();
+
+for (const file of walk(res)) {
+  const text = readFileSync(file, 'utf8');
+  const relative = path.relative(process.cwd(), file);
+
+  // A comment may not contain '--'. aapt and every XML parser reject it.
+  for (const comment of text.matchAll(/<!--([\s\S]*?)-->/g)) {
+    if (comment[1].includes('--')) {
+      const line = text.slice(0, comment.index).split('\n').length;
+      problems.push(`${relative}:${line}: a comment contains a run of dashes`);
+    }
+  }
+
+  // String and style names are global; two of either is an error, and for
+  // strings it is usually a copy-paste from a later block.
+  for (const match of text.matchAll(/<string name="([^"]+)"/g)) {
+    const name = match[1];
+    if (strings.has(name)) {
+      const line = text.slice(0, match.index).split('\n').length;
+      problems.push(
+        `${relative}:${line}: string "${name}" is already defined in ${strings.get(name)}`
+      );
+    } else {
+      strings.set(name, relative);
+    }
+  }
+}
+
+if (problems.length) {
+  console.error('Resource problems:\n');
+  for (const problem of problems) console.error(`  ${problem}`);
+  console.error('');
+  process.exit(1);
+}
+
+console.log(`Resources look clean (${strings.size} strings, ${walk(res).length} XML files).`);
