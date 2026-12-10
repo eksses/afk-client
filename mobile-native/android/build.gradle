@@ -14,6 +14,12 @@ buildscript {
   dependencies {
     classpath 'com.android.tools.build:gradle:8.6.1'
     classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
+    // React Native's Gradle plugin comes from the included build declared in
+    // settings.gradle (`@react-native/gradle-plugin`), not from a repository.
+    // React Native's own template puts it on the buildscript classpath; without
+    // this line the rootproject plugin below is not resolvable. It is a build
+    // dependency, so using the version string here does not affect the app.
+    classpath('com.facebook.react:react-native-gradle-plugin')
   }
 }
 
