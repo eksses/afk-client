@@ -102,11 +102,11 @@ class DetailActivity : AppCompatActivity() {
         }
 
         if (tab == Tab.CHAT) {
-            chatAdapter.submit(ui.chats[botId].orEmpty())
+            chatAdapter.submitList(ui.chats[botId].orEmpty())
             binding.quiet.visibility = if (ui.chats[botId].isNullOrEmpty()) View.VISIBLE else View.GONE
             scrollToEnd(binding.chatList)
         } else {
-            logAdapter.submit(ui.logs[botId].orEmpty())
+            logAdapter.submitList(ui.logs[botId].orEmpty())
             binding.quiet.visibility = if (ui.logs[botId].isNullOrEmpty()) View.VISIBLE else View.GONE
             scrollToEnd(binding.logList)
         }

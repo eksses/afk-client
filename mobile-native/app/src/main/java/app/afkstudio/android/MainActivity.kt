@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
         binding.notice.visibility = if (ui.notice != null) View.VISIBLE else View.GONE
         ui.notice?.let { binding.notice.text = it }
 
-        adapter.submit(bots)
+        adapter.submitList(bots)
 
         val empty = ui.ready && bots.isEmpty()
         binding.empty.visibility = if (empty) View.VISIBLE else View.GONE
