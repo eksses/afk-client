@@ -1,0 +1,112 @@
+apply plugin: 'com.android.application'
+apply plugin: 'com.facebook.react'
+
+/**
+ * One app, two runtimes:
+ *   - React Native draws the interface;
+ *   - Node (through nodejs-mobile) hosts the bots, and keeps doing so in a
+ *     foreground service when the window is closed.
+ *
+ * The Node project is packaged as assets by `npm run bundle:engine`. It is not
+ * part of the JS bundle: Metro would try to resolve Node built-ins and fail.
+ */
+
+react {
+  entryFile = file('../../index.js')
+  root = file('../..')
+  reactNativeDir = file('../../node_modules/react-native')
+}
+
+android {
+  namespace 'app.afkstudio.android'
+  compileSdk rootProject.ext.compileSdkVersion
+
+  defaultConfig {
+    applicationId 'app.afkstudio.android'
+    minSdk rootProject.ext.minSdkVersion
+    targetSdk rootProject.ext.targetSdkVersion
+    versionCode 1
+    versionName '1.0.0'
+
+    ndk {
+      // arm64 covers every phone from the last several years; armeabi-v7a is
+      // kept for older devices. x86_64 is debug-only and stripped from release.
+      abiFilters 'arm64-v8a', 'armeabi-v7a'
+    }
+
+    // nodejs-mobile reads the engine straight out of the APK. Compressed
+    // entries would have to be extracted first, which is a slow first launch.
+    noCompress 'node', 'bin', 'json'
+  }
+
+  signingConfigs {
+    release {
+      // CI writes these from repository secrets; a local build without them
+      // falls back to the debug key so `assembleRelease` still produces an APK.
+      if (System.getenv('AFK_KEYSTORE_FILE')) {
+        storeFile file(System.getenv('AFK_KEYSTORE_FILE'))
+        storePassword System.getenv('AFK_KEYSTORE_PASSWORD')
+        keyAlias System.getenv('AFK_KEY_ALIAS')
+        keyPassword System.getenv('AFK_KEY_PASSWORD')
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      minifyEnabled true
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+      signingConfig System.getenv('AFK_KEYSTORE_FILE') ? signingConfigs.release : signingConfigs.debug
+    }
+    debug {
+      applicationIdSuffix '.debug'
+      versionNameSuffix '-debug'
+    }
+  }
+
+  packagingOptions {
+    jniLibs {
+      // nodejs-mobile ships its own libnode; keep them uncompressed so the
+      // loader can map them straight out of the APK.
+      useLegacyPackaging = false
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  sourceSets {
+    main {
+      assets.srcDirs += ['src/main/assets']
+    }
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation project(':nodejs-mobile-react-native')
+  implementation 'androidx.core:core-ktx:1.13.1'
+  implementation 'androidx.appcompat:appcompat:1.7.0'
+}
+
+// Fail the build early, with an explanation, if the engine was never bundled.
+tasks.register('checkEngineBundled') {
+  doFirst {
+    def entry = file('src/main/assets/nodejs-project/index.js')
+    if (!entry.exists()) {
+      throw new GradleException(
+        'The bot engine is missing from the APK.\n' +
+        'Run: npm run bundle:engine (from mobile-native/), then build again.'
+      )
+    }
+  }
+}
+
+tasks.configureEach { task ->
+  if (task.name.startsWith('merge') && task.name.endsWith('Assets')) {
+    task.dependsOn 'checkEngineBundled'
+  }
+}

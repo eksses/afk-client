@@ -1,0 +1,15 @@
+{
+  "name": "afk-studio-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minecraft bot engine that runs inside the Android app",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test --test-force-exit --test-timeout=20000 test/engine.test.js"
+  },
+  "dependencies": {
+    "mineflayer": "^4.39.0"
+  }
+}

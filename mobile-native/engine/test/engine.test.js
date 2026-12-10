@@ -1,0 +1,395 @@
+// Run with: node --test --test-force-exit test/engine.test.js
+//
+// `--test-force-exit` is required, and not a cop-out: importing mineflayer
+// leaves one loopback socket open in the protocol stack (measured: the process
+// holds it after every bot has stopped). In the app that socket belongs to the
+// Node runtime, which the service closes; in the test runner it just keeps the
+// process alive after the last assertion.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+import { parseAddress, validateUsername, friendlyKickReason, friendlyNetworkError } from '../src/friendly.js';
+import { AfkLoop, PRESETS } from '../src/afkLoop.js';
+import { AuthWatcher } from '../src/authWatcher.js';
+import { BotRunner, isDroppedSocket } from '../src/bot.js';
+import { Engine } from '../src/engine.js';
+
+/** A throwaway data folder per test, so runs never share state. */
+async function tempDir() {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'afk-engine-'));
+  return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
+}
+
+test('addresses: host, port, and the mistakes people actually type', () => {
+  assert.deepEqual(parseAddress('play.example.net'), { host: 'play.example.net', port: 25565 });
+  assert.deepEqual(parseAddress('mc.example.net:25566'), { host: 'mc.example.net', port: 25566 });
+  assert.deepEqual(parseAddress('203.0.113.10'), { host: '203.0.113.10', port: 25565 });
+  assert.deepEqual(parseAddress(' minecraft://Play.Example.net/ '), { host: 'play.example.net', port: 25565 });
+  assert.equal(parseAddress('play example net'), null);
+  assert.equal(parseAddress('host:99999'), null);
+  assert.equal(parseAddress(''), null);
+});
+
+test('usernames follow the Minecraft rule', () => {
+  assert.equal(validateUsername('AFK_Keeper'), null);
+  assert.match(validateUsername('ab'), /3 to 16/);
+  assert.match(validateUsername('has space'), /3 to 16/);
+  assert.match(validateUsername(''), /Pick a Minecraft username/);
+});
+
+test('errors become sentences, raw codes stay in the log', () => {
+  assert.match(friendlyNetworkError(new Error('connect ECONNREFUSED 1.2.3.4:25565')), /Nothing is answering/);
+  assert.match(friendlyNetworkError(new Error('getaddrinfo ENOTFOUND play.nope')), /could not be found/);
+  assert.match(friendlyKickReason('You are not whitelisted on this server'), /whitelist/);
+  assert.match(friendlyKickReason('§cYou are banned from this server'), /banned/);
+  assert.match(friendlyKickReason('ECONNRESET 104'), /disconnected/);
+  assert.match(friendlyKickReason(''), /Retrying shortly/);
+  // A dropped socket is not a kick, and must not be reported as one.
+  assert.equal(isDroppedSocket('socketClosed'), true);
+  assert.equal(isDroppedSocket('You are banned'), false);
+});
+
+test('the AFK loop moves, and stops when told', async () => {
+  const calls = [];
+  const actor = {
+    look: (yaw, pitch) => calls.push(['look', yaw, pitch]),
+    jump: () => calls.push(['jump']),
+    setSneak: (value) => calls.push(['sneak', value]),
+    walk: (direction) => calls.push(['walk', direction]),
+    stopWalking: () => calls.push(['stop']),
+    swing: () => calls.push(['swing']),
+    yaw: () => 0
+  };
+
+  const loop = new AfkLoop(actor, 'look_jump');
+  loop.start();
+  // Drive one tick by hand instead of waiting twelve seconds.
+  loop.tick();
+  loop.stop();
+  assert.ok(calls.some(([name]) => name === 'look'), 'looked around');
+  assert.ok(calls.some(([name]) => name === 'jump'), 'jumped');
+  assert.ok(calls.some(([name]) => name === 'stop'), 'cleaned up walking');
+
+  // Stop the first loop, then check the still preset adds no movement of its
+  // own (stopping it clears any walking state, which is not movement).
+  loop.stop();
+  const still = new AfkLoop(actor, 'still');
+  const before = calls.length;
+  still.start();
+  still.tick();
+  still.stop();
+  const during = calls.slice(before).filter(([name]) => name !== 'stop');
+  assert.deepEqual(during, [], 'the still preset does not move');
+
+  assert.equal(PRESETS.length, 5);
+  assert.equal(PRESETS[0].id, 'gentle');
+});
+
+test('an actor that throws does not break the loop', () => {
+  const broken = {
+    look: () => {
+      throw new Error('bot went away');
+    },
+    jump: () => {},
+    setSneak: () => {},
+    walk: () => {},
+    stopWalking: () => {},
+    swing: () => {},
+    yaw: () => 0
+  };
+  const loop = new AfkLoop(broken, 'look_jump');
+  loop.start();
+  assert.doesNotThrow(() => loop.tick());
+  assert.doesNotThrow(() => loop.stop());
+});
+
+test('AuthMe prompts are answered once each', () => {
+  const sent = [];
+  const watcher = new AuthWatcher({
+    password: 'hunter2hunter2',
+    enabled: true,
+    sendChat: (text) => sent.push(text)
+  });
+  watcher.handleMessage('[Server] Please register with /register <password> <password>');
+  watcher.handleMessage('[Server] Please register again'); // rate limited, ignored
+  assert.deepEqual(sent, ['/register hunter2hunter2 hunter2hunter2']);
+
+  const login = [];
+  const second = new AuthWatcher({ password: 'pw', enabled: true, sendChat: (text) => login.push(text) });
+  second.handleMessage('Please /login with your password');
+  second.handleMessage('Please /login again');
+  assert.deepEqual(login, ['/login pw']);
+
+  const disabled = [];
+  new AuthWatcher({ password: 'pw', enabled: false, sendChat: (t) => disabled.push(t) }).handleMessage('/login now');
+  assert.equal(disabled.length, 0, 'disabled means never speaks');
+});
+
+test('the store survives a corrupt file', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    await writeFile(path.join(dir, 'bots.json'), '{ this is not json');
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    assert.deepEqual(engine.botList(), []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('bots save, update and remove', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+
+    const bot = await engine.addBot({
+      address: 'mc.example.net:25566',
+      username: 'AFK_Keeper',
+      name: 'Night watch',
+      password: 'secret',
+      preset: 'sneak_walk'
+    });
+    assert.equal(bot.host, 'mc.example.net');
+    assert.equal(bot.port, 25566);
+
+    await engine.updateBot(bot.id, { preset: 'auto_swing', name: 'Renamed' });
+    const saved = engine.store.getBot(bot.id);
+    assert.equal(saved.preset, 'auto_swing');
+    assert.equal(saved.name, 'Renamed');
+
+    // A password is stored on the phone but never listed back to the UI.
+    const listed = engine.botList();
+    assert.equal(listed[0].hasPassword, true);
+    assert.equal(listed[0].password, undefined);
+
+    await assert.rejects(
+      () => engine.addBot({ address: 'bad host!', username: 'AFK_Keeper' }),
+      /server address/
+    );
+
+    await engine.removeBot(bot.id);
+    assert.equal(engine.botList().length, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('commands always answer, even when they fail', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    const events = [];
+    engine.on('event', (event) => events.push(event));
+
+    await engine.handle({ t: 'start', id: 'does-not-exist' });
+    const error = events.find((event) => event.type === 'error');
+    assert.match(error.message, /gone/);
+
+    await engine.handle({ t: 'nonsense' });
+    assert.ok(events.some((event) => /Unknown command/.test(event.message ?? '')));
+
+    const settings = await engine.handle({ t: 'saveSettings', settings: { autoEat: false } });
+    assert.equal(settings.autoEat, false);
+    assert.equal(events.filter((event) => event.type === 'settings').length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('the bundled server list loads without a network', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    const servers = engine.store.getServers();
+    assert.ok(Array.isArray(servers));
+    assert.ok(servers.every((server) => server.address));
+  } finally {
+    await cleanup();
+  }
+});
+
+/* ── A real socket, not a mock ─────────────────────────────────────────── */
+
+test('a runner connects to a listening server', async () => {
+  const server = net.createServer((socket) => {
+    // Read the handshake, then hang up: enough to prove the runner opened a
+    // real TCP connection and reported it as connecting.
+    socket.once('data', () => {
+      socket.end();
+    });
+    socket.on('error', () => {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const runner = new BotRunner({
+    id: 'live-test',
+    host: '127.0.0.1',
+    port,
+    address: `127.0.0.1:${port}`,
+    username: 'AFK_Test',
+    preset: 'still',
+    keepTrying: false
+  });
+
+  const statuses = [];
+  runner.on('status', (snapshot) => statuses.push(snapshot.status));
+  await runner.start();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await runner.stop();
+
+  assert.ok(statuses.includes('connecting'), `saw ${statuses.join(',')}`);
+  assert.equal(runner.status, 'offline');
+
+  // `server.close()` waits for open sockets; the fake server may still hold
+  // one, so do not let cleanup keep the test alive.
+  server.close();
+  server.unref();
+});
+
+test('a dead port is explained, not thrown', async () => {
+  // Pick a port nothing is listening on.
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+
+  const runner = new BotRunner({
+    id: 'dead-test',
+    host: '127.0.0.1',
+    port,
+    address: `127.0.0.1:${port}`,
+    username: 'AFK_Test',
+    preset: 'still',
+    keepTrying: false
+  });
+
+  const details = [];
+  runner.on('status', (snapshot) => details.push(snapshot.detail));
+
+  await runner.start();
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await runner.stop();
+
+  assert.ok(
+    details.some((detail) => /Nothing is answering|offline or restarting/i.test(detail ?? '')),
+    `statuses were ${details.join(' | ')}`
+  );
+});
+
+test('the bridge carries commands and events over loopback', async () => {
+  const { createBridge } = await import('../src/bridge.js');
+  const received = [];
+  const bridge = createBridge({ port: 0, onLine: (line) => received.push(line) });
+  await bridge.ready();
+  // Port 0 asks the OS for one; createBridge reports it through `address`.
+  const { port } = bridge.address;
+  assert.ok(port > 0);
+
+  const socket = net.connect(port, '127.0.0.1');
+  socket.setEncoding('utf8');
+  await new Promise((resolve) => socket.on('connect', resolve));
+
+  bridge.broadcast('{"type":"ready"}');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  socket.write('{"t":"hello"}\n');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  let seen = '';
+  socket.on('data', (chunk) => (seen += chunk));
+  bridge.broadcast('{"type":"bots"}');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(received[0], '{"t":"hello"}');
+  assert.match(seen, /"type":"bots"/);
+  socket.destroy();
+  bridge.close();
+});
+
+test('a cloud client signs in, lists bots and explains a refusal', async () => {
+  const { createServer } = await import('node:http');
+  const { CloudClient, normalizeUrl } = await import('../src/cloud.js');
+
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => (body += chunk));
+    request.on('end', () => {
+      const reply = (status, payload) => {
+        response.writeHead(status, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(payload));
+      };
+      if (request.url === '/api/auth/login') {
+        return JSON.parse(body || '{}').password === 'right'
+          ? reply(200, { token: 'tok', user: { email: 'a@b.c' } })
+          : reply(401, { error: 'nope' });
+      }
+      if (request.headers.authorization !== 'Bearer tok') return reply(401, { error: 'nope' });
+      if (request.url === '/api/bots') {
+        return reply(200, {
+          bots: [{ id: 'b1', name: 'Farm', host: 'mc.example.org', port: 25565, live: { status: 'online' } }],
+          quota: { used: 1, limit: 2 }
+        });
+      }
+      return reply(404, { error: 'Bot not found.' });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+
+  const client = new CloudClient({ url });
+  await assert.rejects(() => client.signIn('a@b.c', 'wrong'), /sign-in was refused/i);
+
+  await client.signIn('a@b.c', 'right');
+  const { bots, quota } = await client.listBots();
+  assert.equal(bots[0].status, 'online');
+  assert.equal(quota.limit, 2);
+  assert.equal(bots[0].address, 'mc.example.org');
+
+  await assert.rejects(() => client.startBot('missing'), /not on this server any more/i);
+  assert.equal(normalizeUrl('ftp://x'), null);
+  assert.equal(normalizeUrl('mc.example.org/api/'), 'https://mc.example.org');
+
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('defaults published in the repository reach the app, with a cached copy', async () => {
+  const { writeFile, mkdtemp } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createServer } = await import('node:http');
+  const { Engine } = await import('../src/engine.js');
+
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ cloud: { url: 'https://from-the-repo.example', label: 'Repo cloud' } }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'afk-defaults-'));
+
+  const previous = process.env.AFK_DEFAULTS_URL;
+  process.env.AFK_DEFAULTS_URL = `http://127.0.0.1:${server.address().port}/defaults.json`;
+
+  const first = new Engine({ dataDir });
+  await first.init();
+  assert.equal(first.publicDefaults().cloudUrl, 'https://from-the-repo.example');
+  assert.equal(first.publicDefaults().fetchedFromRepo, true);
+
+  // With the network gone, the copy saved on disk still answers.
+  process.env.AFK_DEFAULTS_URL = 'http://127.0.0.1:9/none.json';
+  const second = new Engine({ dataDir });
+  await second.init();
+  assert.equal(second.publicDefaults().cloudUrl, 'https://from-the-repo.example');
+  assert.equal(second.publicDefaults().fetchedFromRepo, false);
+
+  if (previous === undefined) delete process.env.AFK_DEFAULTS_URL;
+  else process.env.AFK_DEFAULTS_URL = previous;
+  await new Promise((resolve) => server.close(resolve));
+  void writeFile;
+});

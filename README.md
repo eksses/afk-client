@@ -295,13 +295,37 @@ artifacts without publishing anything.
 
 ## Phone
 
-Capacitor wraps the same client, so the phone app talks to your server — or to
-`localhost` when both are on the same network.
+Two apps, two different jobs.
+
+**The native app (`mobile-native/`) runs the bots on the phone itself.** No
+server, no PC, no account. Close the window, lock the screen — the bot stays
+online, because the engine runs inside an Android foreground service and the
+screen is not what keeps it alive.
+
+**The Capacitor shell (`mobile/`) is the old approach**: it wraps the web app and
+talks to a server. Both still work; the native one is the one to use if you want
+bots without a server.
 
 ```bash
-npm run build --workspace client
-cd mobile && npm install && npx cap add android && npx cap sync android
+cd mobile-native
+npm install
+npm run bundle:engine      # packs the bot engine into the APK
+npm run build:apk          # needs JDK 17 and the Android SDK
 ```
+
+The APK lands in `mobile-native/android/app/build/outputs/apk/release/`. If you
+would rather not install a toolchain, [the workflow](.github/workflows/android.yml)
+builds it for you and attaches it to a tag — push `android-v1.0.0` and download
+the result from Releases.
+
+**Where it points.** The app ships with the address published in this repository
+(`defaults.json`), and checks GitHub for a newer one each time it starts. Type any
+other address in Settings to use your own server instead. Both paths are first
+class: *On this phone* and *Cloud server* are two tabs on the same screen.
+
+**What it needs.** Android 8 or newer, and about 90 MB of storage. Battery optimisation off
+for this app, or Android will pause it when the screen goes dark — the app asks
+once, in plain words, and never nags again.
 
 ## Plans
 
@@ -332,12 +356,15 @@ CI runs the first two on every push and pull request.
 ## Project layout
 
 ```
-server/     API, bot engine, plugins, storage      (TypeScript, Node 20+)
-client/     React 19 + Vite + Tailwind app         (installable PWA)
-desktop/    Tauri v2 shell with a bundled engine
-mobile/     Capacitor project for Android and iOS
-install.sh  one-command Linux server installer
-docs/       Architecture, self-hosting, deployment, plugins
+server/         API, bot engine, plugins, storage   (TypeScript, Node 20+)
+client/         React 19 + Vite + Tailwind app      (installable PWA)
+desktop/        Tauri v2 shell with a bundled engine
+mobile/         Capacitor project for Android and iOS
+mobile-native/  Native Android app: the engine runs on the phone
+install.sh      one-command Linux server installer
+servers.json    Suggested servers, read by the app
+defaults.json   The cloud address the app starts with
+docs/           Architecture, self-hosting, deployment, plugins
 ```
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

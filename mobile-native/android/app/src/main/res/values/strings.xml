@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AFK Studio</string>
+    <string name="channel_name">Bots running</string>
+    <string name="channel_description">Shows which Minecraft bots are online, and keeps them alive in the background.</string>
+    <string name="notification_title">AFK Studio</string>
+    <string name="notification_stop">Stop all bots</string>
+</resources>

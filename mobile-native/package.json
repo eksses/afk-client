@@ -1,0 +1,34 @@
+{
+  "name": "afk-studio-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native Android app that hosts Minecraft bots on the phone itself",
+  "scripts": {
+    "start": "react-native start",
+    "android": "react-native run-android",
+    "build:apk": "cd android && ./gradlew assembleRelease",
+    "build:debug": "cd android && ./gradlew assembleDebug",
+    "bundle:engine": "node scripts/bundle-engine.mjs",
+    "postinstall": "node scripts/patch-nodejs-mobile.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:engine": "npm --prefix engine test"
+  },
+  "dependencies": {
+    "nodejs-mobile-react-native": "^18.20.4",
+    "@babel/runtime": "^7.26.0",
+    "react": "18.3.1",
+    "react-native": "0.76.5"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.26.0",
+    "@babel/preset-env": "^7.26.0",
+    "@react-native/babel-preset": "0.76.5",
+    "@react-native/metro-config": "0.76.5",
+    "@react-native/typescript-config": "0.76.5",
+    "@types/react": "^18.3.12",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.6.0"
+  }
+}

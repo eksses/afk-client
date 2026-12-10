@@ -1,0 +1,17 @@
+{
+  "$comment": "Defaults the Android app reads at runtime. Edit and merge to change where the app points without shipping a new APK. The app keeps the last copy it fetched, and falls back to the copy baked into the app if GitHub is unreachable.",
+  "updated": "2026-12-10",
+  "cloud": {
+    "url": "https://afk-studio.vercel.app",
+    "label": "AFK Studio cloud"
+  },
+  "serversUrl": "https://raw.githubusercontent.com/eksses/afk-client/main/servers.json",
+  "links": {
+    "guide": "https://github.com/eksses/afk-client#readme",
+    "selfHost": "https://github.com/eksses/afk-client#self-hosting"
+  },
+  "limits": {
+    "localBots": 0,
+    "localBotsNote": "0 means as many as the phone can hold."
+  }
+}

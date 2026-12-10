@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same neutral palette the web app uses. -->
+    <color name="canvas">#FAFAFA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#111827</color>
+    <color name="muted">#6B7280</color>
+    <color name="brand">#2563EB</color>
+    <color name="live">#059669</color>
+</resources>

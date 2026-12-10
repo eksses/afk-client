@@ -36,3 +36,14 @@ desktop/src-tauri/gen/
 desktop/src-tauri/binaries/
 # Desktop icons are generated from client/public/icon-512.png
 desktop/src-tauri/icons/
+
+# Android app: the engine assets are produced by `npm run bundle:engine`
+mobile-native/android/app/src/main/assets/nodejs-project/
+mobile-native/android/.gradle/
+mobile-native/android/app/build/
+mobile-native/android/build/
+mobile-native/android/local.properties
+mobile-native/android/.cxx/
+mobile-native/ios/
+*.keystore
+*.jks
