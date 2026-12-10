@@ -1,18 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  One behaviour. Icon, name, and the cost in plain words.
+
+  The row is the whole target; the checkmark on the right is the state, not a
+  control. Nothing nests a tap inside another tap.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/row"
+  android:id="@+id/root"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
-  android:layout_marginBottom="@dimen/space_2"
-  android:background="@drawable/bg_selected_row"
+  android:layout_marginTop="@dimen/space_2"
+  android:background="@drawable/bg_choice"
   android:gravity="center_vertical"
-  android:minHeight="60dp"
+  android:minHeight="56dp"
   android:orientation="horizontal"
-  android:paddingHorizontal="@dimen/space_4">
+  android:paddingStart="@dimen/space_3"
+  android:paddingTop="9dp"
+  android:paddingEnd="@dimen/space_3"
+  android:paddingBottom="9dp">
+
+  <ImageView
+    android:id="@+id/presetIcon"
+    android:layout_width="20dp"
+    android:layout_height="20dp"
+    android:contentDescription="@null"
+    android:src="@drawable/ic_preset_gentle" />
 
   <LinearLayout
     android:layout_width="0dp"
     android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/space_3"
     android:layout_weight="1"
     android:orientation="vertical">
 
@@ -20,19 +37,24 @@
       android:id="@+id/presetName"
       style="@style/Text.Title"
       android:layout_width="match_parent"
-      android:layout_height="wrap_content" />
+      android:layout_height="wrap_content"
+      android:textSize="15sp" />
 
     <TextView
       android:id="@+id/presetHint"
       style="@style/Text.Caption"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginTop="1dp" />
+      android:layout_marginTop="1dp"
+      android:textSize="12sp" />
   </LinearLayout>
 
-  <View
+  <ImageView
     android:id="@+id/radio"
     android:layout_width="18dp"
     android:layout_height="18dp"
-    android:background="@drawable/bg_radio" />
+    android:layout_marginStart="@dimen/space_2"
+    android:contentDescription="@null"
+    android:src="@drawable/ic_check"
+    android:visibility="invisible" />
 </LinearLayout>

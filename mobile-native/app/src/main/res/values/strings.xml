@@ -5,9 +5,11 @@
   <!-- Home -->
   <string name="this_phone">This phone</string>
   <string name="cloud_server">Cloud server</string>
+  <string name="cloud">Cloud</string>
   <string name="on_this_phone">On this phone</string>
   <string name="starting_up">Starting up</string>
   <string name="no_bots_yet">No bots yet</string>
+  <string name="nothing_yet">Nothing here yet</string>
   <string name="all_online">All bots are online</string>
   <string name="bot_online">Your bot is online</string>
   <string name="nothing_running">Nothing running</string>
@@ -32,24 +34,37 @@
   <string name="empty_cloud_signin_line">Sign in to the official server, or your own, to manage bots that stay online without this phone.</string>
   <string name="go_to_settings">Go to Settings</string>
   <string name="footnote_phone">Runs in the background. Keep the notification visible so Android lets it continue.</string>
+  <string name="footnote_cloud">Cloud bots keep running when this phone is off.</string>
 
   <string name="status_offline">Offline</string>
   <string name="status_connecting">Connecting</string>
   <string name="status_online">Online</string>
   <string name="status_reconnecting">Reconnecting</string>
   <string name="status_needs_attention">Needs you</string>
+  <string name="vitals_health">%1$d health</string>
+  <string name="vitals_food">%1$d food</string>
+  <string name="vitals_ping">%1$d ms</string>
 
   <!-- Add -->
   <string name="back">Back</string>
-  <string name="server_address">Server address</string>
-  <string name="address_hint">Any Java server. The port is optional: 25565 is assumed.</string>
-  <string name="minecraft_name">Minecraft name</string>
-  <string name="name_optional">Name in the app (optional)</string>
-  <string name="password_optional">Server password (optional)</string>
+  <string name="server_address">Where is the server?</string>
+  <string name="address_hint">Any Java server. The port is optional.</string>
+  <string name="address_example">play.example.net</string>
+  <string name="minecraft_name">What name does it log in with?</string>
+  <string name="name_hint">The account name that will stand in the world.</string>
+  <string name="name_example">Steve_AFK</string>
+
+
   <string name="what_it_does">What should it do?</string>
+  <string name="more_options">More options</string>
+  <string name="name_in_app">Name in the app</string>
+  <string name="name_in_app_hint">Optional</string>
+  <string name="server_password">Server password</string>
+  <string name="password_hint">Only if the server needs one</string>
   <string name="add_and_run">Add and run here</string>
   <string name="add_to_cloud">Add to cloud</string>
   <string name="or_pick_one">Or pick one</string>
+  <string name="suggested_servers">Or start with one of these</string>
 
   <!-- Detail -->
   <string name="chat">Chat</string>
@@ -63,14 +78,21 @@
 
   <!-- Settings -->
   <string name="background">Background</string>
+  <string name="keeping_it_alive">Keeping it alive</string>
+  <string name="fix">Fix</string>
   <string name="stay_awake">Stay awake</string>
   <string name="stay_awake_on">Android is not allowed to pause this app.</string>
+  <string name="battery_ok">Allowed to run at all times</string>
+  <string name="battery_hint">Android may pause bots to save battery</string>
   <string name="stay_awake_off">Android may pause bots to save battery. Allow unrestricted battery use.</string>
   <string name="notifications">Notifications</string>
   <string name="notifications_on">Shows a quiet notification while bots are on.</string>
+  <string name="notifications_ok">The running notification is visible</string>
+  <string name="notifications_hint">The notification is hidden</string>
   <string name="notifications_off">Android hides the running notification. Bots still work, but the system may stop them.</string>
   <string name="start_after_restart">Start after restart</string>
   <string name="start_after_restart_line">Bring bots back when the phone reboots.</string>
+  <string name="start_after_restart_short">After a reboot</string>
   <string name="allow">Allow</string>
   <string name="address">Address</string>
   <string name="email">Email</string>
@@ -81,6 +103,12 @@
   <string name="signed_in">Signed in</string>
   <string name="your_data">Your data</string>
   <string name="stays_on_phone">Everything stays on this phone</string>
+  <string name="stays_on_phone_short">Private storage, no account needed</string>
+  <string name="cloud_address">Server address</string>
+  <string name="cloud_checked_now">Checked against GitHub just now.</string>
+  <string name="cloud_checked_last">Last checked when the app started.</string>
+  <string name="cloud_tap_to_check">Tap to check again</string>
+  <string name="self_host">Server</string>
   <string name="stays_on_phone_line">Bot names, addresses and passwords are kept in this app\'s private storage. Nothing is uploaded unless you sign in to a cloud server.</string>
   <string name="run_your_own">Run your own server</string>
   <string name="cloud_intro">The official server is filled in for you. Change the address to use your own AFK Studio server.</string>
@@ -92,6 +120,8 @@
   <string name="channel_name">Bots running</string>
   <string name="channel_description">Shows which Minecraft bots are online, and keeps them alive in the background.</string>
   <string name="notification_stop">Stop all</string>
+  <string name="starting_engine">Starting</string>
+  <string name="stopped">Stopped</string>
 
   <!-- Errors -->
   <string name="err_address">Enter the server address, like play.example.net.</string>

@@ -59,21 +59,23 @@ async function main() {
     }
   }
 
-  // Strip symbols if the toolchain is around; it halves the library.
-  const strip = process.env.ANDROID_NDK_HOME
-    ? path.join(process.env.ANDROID_NDK_HOME, 'toolchains', 'llvm', 'prebuilt', 'linux-x86_64', 'bin')
+  // Strip the debug info and symbol tables: 25 MB of the two libraries that a
+  // phone never reads. `llvm-strip` if an NDK happens to be installed, and the
+  // repository's own ELF pass otherwise, so the result is the same everywhere.
+  const llvmStrip = process.env.ANDROID_NDK_HOME
+    ? path.join(process.env.ANDROID_NDK_HOME, 'toolchains', 'llvm', 'prebuilt', 'linux-x86_64', 'bin', 'llvm-strip')
     : null;
-  if (strip && existsSync(strip)) {
+  if (llvmStrip && existsSync(llvmStrip)) {
     for (const abi of await readdir(path.join(target, 'bin'))) {
-      const so = path.join(target, 'bin', abi, 'libnode.so');
       try {
-        await run(path.join(strip, 'llvm-strip'), ['--strip-unneeded', so]);
+        await run(llvmStrip, ['--strip-unneeded', path.join(target, 'bin', abi, 'libnode.so')]);
         say(`stripped ${abi}`);
       } catch {
-        // Stripping is an optimisation; an unstripped build still works.
+        // Fall through to the portable pass.
       }
     }
   }
+  await run(process.execPath, [path.join(here, 'strip-node.mjs')], { cwd: root });
 
   await rm(scratch, { recursive: true, force: true });
 

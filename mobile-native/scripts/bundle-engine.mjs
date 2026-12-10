@@ -234,14 +234,27 @@ async function main() {
   }
   await checkAssets(target);
 
+  // minecraft-data is 60 MB of the download. Slim it here rather than in a
+  // separate step nobody remembers: packing without slimming is the mistake
+  // this guards.
+  console.log('  Slimming minecraft-data…');
+  await run(process.execPath, [path.join(here, 'slim-data.mjs'), target], { cwd: root }).then(
+    (result) => result.stdout.trim().split('\n').forEach(say),
+    (error) => {
+      // A failed slim is fatal: shipping the fat tree is exactly what we are
+      // trying to avoid, and the verifier inside explains what broke.
+      throw new Error(error.stdout?.trim() || error.message);
+    }
+  );
+
   const total = await sizeOf(target);
   console.log('');
   console.log(`  node_modules ${mb(before)} → ${mb(after)} (${files} files removed)`);
   console.log(`  app/src/main/assets/nodejs-project ${mb(total)}`);
-  // The APK lands around this size plus ~25 MB of native libraries for two
-  // ABIs. A sudden jump means a prune rule stopped matching.
-  if (total > 90 * 1024 * 1024) {
-    console.log('  Larger than expected: check the prune rules before shipping.');
+  // The APK lands around this plus two runtime libraries. A sudden jump means a
+  // prune rule stopped matching, which is worth noticing before a release.
+  if (total > 55 * 1024 * 1024) {
+    console.log('  Larger than expected: check the prune rules in slim-data.mjs.');
   }
 }
 

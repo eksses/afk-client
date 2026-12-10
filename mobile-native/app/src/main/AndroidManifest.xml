@@ -53,7 +53,9 @@
       android:exported="false"
       android:parentActivityName=".MainActivity" />
 
-    <!-- Hosts the bots. dataSync is the closest fit for a long network session. -->
+    <!-- Hosts the bots. dataSync is the closest fit for a long network session:
+         it is a remote synchronization the user asked for, which is exactly
+         what a bot standing in a server is. -->
     <service
       android:name=".BotService"
       android:exported="false"

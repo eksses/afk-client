@@ -6,10 +6,12 @@
   "scripts": {
     "node:fetch": "node scripts/fetch-node.mjs",
     "engine:pack": "node scripts/bundle-engine.mjs",
-    "prepare:all": "npm run node:fetch && npm run engine:pack",
+    "data:slim": "node scripts/slim-data.mjs",
+    "prepare:all": "npm run node:fetch && npm run engine:pack && npm run data:slim",
+    "assets:report": "node scripts/size-report.mjs",
     "build": "npm run prepare:all && ./gradlew assembleRelease",
     "build:debug": "npm run prepare:all && ./gradlew assembleDebug",
-    "typecheck": "cd engine && npm test"
+    "test": "cd engine && npm test"
   },
   "engines": {
     "node": ">=20.6.0"

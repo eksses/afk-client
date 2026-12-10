@@ -5,9 +5,14 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -24,11 +29,16 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Adding a bot is two decisions and four fields.
+ * Add a bot, one question at a time.
  *
- * The address comes first because it is the one thing a person cannot guess, and
- * the published suggestions sit directly under it. Everything else has a
- * sensible default, so the common case is: pick a server, type a name, done.
+ * The screen is built around a single idea: a person who has never used this
+ * should be able to get a bot running by typing one address and one name, and
+ * should never see a field they do not understand. Optional things are folded
+ * behind "More options", and the published servers are chips, not a dropdown.
+ *
+ * The submit button never becomes a spinner. The engine answers within a screen
+ * transition, and a bot that fails to connect says so on the list, in the row it
+ * belongs to — where a person will look next anyway.
  */
 class AddBotActivity : AppCompatActivity() {
 
@@ -37,8 +47,9 @@ class AddBotActivity : AppCompatActivity() {
 
     private var where: Where = Where.PHONE
     private var preset = "gentle"
-    private var presetRows = mutableListOf<Pair<String, ItemPresetBinding>>()
-    private var builtFor: Int = -1
+    private val presetRows = mutableListOf<Pair<String, ItemPresetBinding>>()
+    private var builtFor = -1
+    private var suggestionsBuiltFor = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,25 +59,68 @@ class AddBotActivity : AppCompatActivity() {
 
         where = intent.getStringExtra(EXTRA_WHERE)
             ?.let { if (it == Where.CLOUD.name) Where.CLOUD else Where.PHONE } ?: Where.PHONE
-        binding.whereHint.setText(if (where == Where.PHONE) R.string.this_phone else R.string.cloud_server)
-        binding.submit.setText(if (where == Where.PHONE) R.string.add_and_run else R.string.add_to_cloud)
+        paintWhere()
 
         binding.back.setOnClickListener { finish() }
         binding.submit.setOnClickListener { submit() }
+        binding.moreToggle.setOnClickListener { toggleMore() }
+
+        // Enter on the last field adds the bot: on a phone keyboard, reaching for
+        // a button below a folded section is the slowest part of the flow.
+        binding.password.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                submit()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Clear the error the moment it stops being true.
+        listOf(binding.address, binding.username).forEach { field: EditText ->
+            field.doAfterTextChanged { binding.error.visibility = View.GONE }
+        }
+
+        // Cursor in the first field, keyboard up: no tap to begin.
+        binding.address.requestFocus()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 store.state.collect { ui ->
                     if (ui.presets.size != builtFor) {
                         builtFor = ui.presets.size
-                        buildPresets(if (ui.presets.isEmpty()) listOf(fallbackPreset) else ui.presets)
+                        buildPresets(ui.presets.ifEmpty { listOf(FALLBACK_PRESET) })
                     }
-                    buildSuggestions(ui.servers)
+                    if (ui.servers.size != suggestionsBuiltFor) {
+                        suggestionsBuiltFor = ui.servers.size
+                        buildSuggestions(ui.servers)
+                    }
                 }
             }
         }
     }
 
+    private fun paintWhere() {
+        val cloud = where == Where.CLOUD
+        binding.whereHint.setText(if (cloud) R.string.cloud else R.string.this_phone)
+        binding.submit.setText(if (cloud) R.string.add_to_cloud else R.string.add_and_run)
+    }
+
+    private fun toggleMore() {
+        val open = binding.more.visibility != View.VISIBLE
+        binding.more.visibility = if (open) View.VISIBLE else View.GONE
+        binding.moreToggle.animate().rotationBy(if (open) 180f else -180f).setDuration(140).start()
+        binding.moreToggle.contentDescription =
+            getString(if (open) R.string.more_options else R.string.more_options)
+    }
+
+    /**
+     * The behaviours, as rows with a glyph each.
+     *
+     * The hints come from the engine, so the words can be improved without
+     * shipping a new APK. The icons are local, because a glyph is a design
+     * decision, not data.
+     */
     private fun buildPresets(presets: List<Preset>) {
         binding.presets.removeAllViews()
         presetRows.clear()
@@ -77,8 +131,10 @@ class AddBotActivity : AppCompatActivity() {
             row.presetName.text = item.name
             row.presetHint.text = item.description
             row.presetHint.visibility = if (item.description.isEmpty()) View.GONE else View.VISIBLE
+            row.presetIcon.setImageResource(iconFor(item.id))
             row.root.setOnClickListener {
                 preset = item.id
+                Chrome.tick(this)
                 paintPresets()
             }
             presetRows += item.id to row
@@ -90,22 +146,42 @@ class AddBotActivity : AppCompatActivity() {
         for ((id, row) in presetRows) {
             val selected = id == preset
             row.root.isSelected = selected
-            row.radio.isSelected = selected
-            row.presetName.setTextColor(getColor(if (selected) R.color.brand else R.color.ink))
+            row.radio.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+            row.presetName.setTextColor(
+                ContextCompat.getColor(this, if (selected) R.color.ink else R.color.ink_soft)
+            )
+            row.presetIcon.imageTintList = ContextCompat.getColorStateList(
+                this,
+                if (selected) R.color.brand else R.color.ink_soft
+            )
         }
     }
 
-    /** Suggestions come from the repository; they are a shortcut, not a limit. */
+    private fun iconFor(id: String): Int = when (id) {
+        "look_jump" -> R.drawable.ic_preset_look_jump
+        "sneak_walk" -> R.drawable.ic_preset_sneak_walk
+        "auto_swing" -> R.drawable.ic_preset_auto_swing
+        "still" -> R.drawable.ic_preset_still
+        else -> R.drawable.ic_preset_gentle
+    }
+
+    /** Published servers, one tap each. A shortcut, not a limit. */
     private fun buildSuggestions(servers: List<Server>) {
         val suggestions = servers.take(6)
-        if (suggestions.isEmpty() || binding.suggestions.childCount == suggestions.size) return
         binding.suggestions.removeAllViews()
+        if (suggestions.isEmpty()) {
+            binding.suggestionsScroll.visibility = View.GONE
+            return
+        }
+        binding.suggestionsScroll.visibility = View.VISIBLE
         for (server in suggestions) {
-            val chip = LayoutInflater.from(this).inflate(R.layout.item_chip, binding.suggestions, false)
-            (chip as android.widget.TextView).text = server.name
+            val chip = LayoutInflater.from(this).inflate(R.layout.item_chip, binding.suggestions, false) as TextView
+            chip.text = server.name
             chip.setOnClickListener {
                 binding.address.setText(server.address)
-                binding.addressWrap.error = null
+                binding.address.setSelection(binding.address.text.length)
+                binding.error.visibility = View.GONE
+                Chrome.tick(this)
             }
             binding.suggestions.addView(chip)
         }
@@ -118,29 +194,17 @@ class AddBotActivity : AppCompatActivity() {
         val password = binding.password.text?.toString().orEmpty()
 
         if (address.isEmpty()) {
-            binding.addressWrap.error = getString(R.string.err_address)
+            showError(R.string.err_address, binding.address)
             return
         }
-        binding.addressWrap.error = null
         if (username.isEmpty()) {
-            binding.username.error = getString(R.string.err_username)
-            binding.username.requestFocus()
+            showError(R.string.err_username, binding.username)
             return
-        }
-        binding.username.error = null
-
-        val bot = JSONObject().apply {
-            put("address", address)
-            put("username", username)
-            put("name", name.ifEmpty { username })
-            put("preset", preset)
-            if (password.isNotEmpty()) put("password", password)
         }
 
         if (where == Where.CLOUD) {
-            // The cloud API takes host and port separately, and its preset list
-            // is its own. Sending an id it does not know would be rejected, so
-            // anything unrecognised is left to the server's default.
+            // The cloud API takes host and port separately, and knows four of
+            // the five local behaviours. Anything else is left to its default.
             val target = Address.split(address)
             EngineLink.cloudAdd(Bundle().apply {
                 putString("host", target.host)
@@ -153,22 +217,40 @@ class AddBotActivity : AppCompatActivity() {
                 if (password.isNotEmpty()) putString("password", password)
             })
         } else {
+            val bot = JSONObject().apply {
+                put("address", address)
+                put("username", username)
+                put("name", name.ifEmpty { username })
+                put("preset", preset)
+                if (password.isNotEmpty()) put("password", password)
+            }
             EngineLink.add(bot)
         }
         // The engine starts a new bot by itself; going back shows it connecting.
+        Chrome.tick(this)
         finish()
     }
 
-    private val fallbackPreset = Preset("gentle", "Gentle", "Small movements now and then.")
+    private fun showError(message: Int, field: EditText) {
+        binding.error.setText(message)
+        binding.error.visibility = View.VISIBLE
+        field.requestFocus()
+        Chrome.tick(this)
+    }
 
     companion object {
         private const val EXTRA_WHERE = "where"
 
-        /** The presets the cloud server accepts. */
+        /** The behaviours the cloud server accepts. */
         private val CLOUD_PRESETS = setOf("look_jump", "sneak_walk", "auto_swing", "still")
 
+        private val FALLBACK_PRESET =
+            Preset("gentle", "Gentle", "Looks around now and then. Lowest battery use.")
+
         fun open(context: Context, where: Where) {
-            context.startActivity(Intent(context, AddBotActivity::class.java).putExtra(EXTRA_WHERE, where.name))
+            context.startActivity(
+                Intent(context, AddBotActivity::class.java).putExtra(EXTRA_WHERE, where.name)
+            )
         }
     }
 }

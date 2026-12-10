@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The second action on a screen: present, but plainly not the first. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/ripple">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="@color/surface" />
+      <corners android:radius="@dimen/corner_small" />
+      <stroke android:width="@dimen/hairline" android:color="@color/line_strong" />
+    </shape>
+  </item>
+</ripple>

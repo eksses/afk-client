@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start: the one saturated control in the list. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/brand_pressed">
+  <item>
+    <shape android:shape="oval">
+      <solid android:color="@color/brand" />
+    </shape>
+  </item>
+</ripple>

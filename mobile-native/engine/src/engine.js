@@ -145,21 +145,30 @@ export class Engine extends EventEmitter {
     };
   }
 
+  /** The address to use: what the person typed, else what the repository says. */
+  cloudUrl() {
+    const settings = this.store.getSettings();
+    return settings.cloudUrl ?? this.defaults?.cloud?.url ?? null;
+  }
+
   cloudSettings() {
     const settings = this.store.getSettings();
     return {
-      url: settings.cloudUrl ?? null,
+      url: this.cloudUrl(),
       email: settings.cloudEmail ?? null,
       hasToken: Boolean(settings.cloudToken),
-      signedIn: Boolean(settings.cloudToken && settings.cloudUrl)
+      signedIn: Boolean(settings.cloudToken && this.cloudUrl())
     };
   }
 
   cloud() {
     const settings = this.store.getSettings();
-    if (!settings.cloudUrl) throw new CloudError('Add your server address first.');
-    if (!settings.cloudToken) throw new CloudError('Sign in to your server first.');
-    return new CloudClient({ url: settings.cloudUrl, token: settings.cloudToken });
+    // The published address is the default, so "the repository says so" is a
+    // working configuration, not a missing one.
+    const url = this.cloudUrl();
+    if (!url) throw new CloudError('No server address is published, and none was entered.');
+    if (!settings.cloudToken) throw new CloudError('Sign in to the cloud server first.');
+    return new CloudClient({ url, token: settings.cloudToken });
   }
 
   async saveCloud({ url, token, email } = {}) {
@@ -303,7 +312,7 @@ export class Engine extends EventEmitter {
         }
 
         case 'signIn': {
-          const url = command.url ? String(command.url) : this.store.getSettings().cloudUrl;
+          const url = command.url ? String(command.url) : this.cloudUrl();
           const client = new CloudClient({ url });
           const session = await client.signIn(command.email, command.password);
           await this.saveCloud({ url: client.url, token: session.token, email: command.email ?? null });

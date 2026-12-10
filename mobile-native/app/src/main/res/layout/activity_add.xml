@@ -1,28 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Adding a bot is two decisions and four fields. The address comes first because
-  it is the only thing a person cannot guess, and the suggestions are right
-  under it.
+  Adding a bot is one question at a time.
+
+  The screen opens with the cursor already in the address field, because that is
+  the only thing on it that cannot be guessed. Everything under it is either a
+  shortcut (the published servers) or a default the person can ignore.
+
+  Optional fields are folded away. A form that shows four boxes looks like four
+  decisions; this shows one box and a line of text that says "you can stop here".
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-  xmlns:app="http://schemas.android.com/apk/res-auto"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
   android:background="@color/canvas"
   android:orientation="vertical">
 
+  <!-- Header: back, a title, and nothing else. -->
   <LinearLayout
     android:layout_width="match_parent"
-    android:layout_height="64dp"
+    android:layout_height="56dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="@dimen/space_2">
+    android:paddingStart="@dimen/space_1"
+    android:paddingEnd="@dimen/space_4">
 
-    <ImageButton
+    <ImageView
       android:id="@+id/back"
-      android:layout_width="@dimen/touch"
-      android:layout_height="@dimen/touch"
-      android:background="?attr/selectableItemBackgroundBorderless"
+      style="@style/Button.Icon"
+      android:background="@drawable/bg_icon_button"
       android:contentDescription="@string/back"
       android:src="@drawable/ic_back" />
 
@@ -30,7 +35,7 @@
       style="@style/Text.Title"
       android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:layout_marginStart="@dimen/space_2"
+      android:layout_marginStart="@dimen/space_1"
       android:layout_weight="1"
       android:text="@string/new_bot" />
 
@@ -39,37 +44,39 @@
       style="@style/Text.Caption"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_marginEnd="@dimen/space_4"
       android:text="@string/this_phone" />
   </LinearLayout>
 
   <androidx.core.widget.NestedScrollView
     android:layout_width="match_parent"
     android:layout_height="0dp"
-    android:layout_weight="1">
+    android:layout_weight="1"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:paddingHorizontal="@dimen/space_5"
-      android:paddingBottom="@dimen/space_8">
+      android:paddingBottom="@dimen/space_6">
 
-      <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/addressWrap"
-        style="@style/Widget.AFK.Field"
-        android:layout_width="match_parent"
+      <!-- 1. Where. -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:hint="@string/server_address">
+        android:text="@string/server_address" />
 
-        <com.google.android.material.textfield.TextInputEditText
-          android:id="@+id/address"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:imeOptions="actionNext"
-          android:inputType="textUri"
-          android:maxLines="1" />
-      </com.google.android.material.textfield.TextInputLayout>
+      <EditText
+        android:id="@+id/address"
+        style="@style/Field"
+        android:layout_marginTop="@dimen/space_2"
+        android:autofillHints="url"
+        android:hint="@string/address_example"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="textUri|textNoSuggestions" />
 
       <TextView
         android:id="@+id/addressHint"
@@ -77,13 +84,18 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="@string/address_hint" />
+        android:text="@string/address_hint"
+        android:textSize="12sp" />
 
+      <!-- Published servers, one tap each. -->
       <HorizontalScrollView
+        android:id="@+id/suggestionsScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_3"
-        android:scrollbars="none">
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        android:visibility="gone">
 
         <LinearLayout
           android:id="@+id/suggestions"
@@ -92,58 +104,103 @@
           android:orientation="horizontal" />
       </HorizontalScrollView>
 
-      <com.google.android.material.textfield.TextInputLayout
-        style="@style/Widget.AFK.Field"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_5"
-        android:hint="@string/minecraft_name">
-
-        <com.google.android.material.textfield.TextInputEditText
-          android:id="@+id/username"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:imeOptions="actionNext"
-          android:inputType="textNoSuggestions"
-          android:maxLines="1" />
-      </com.google.android.material.textfield.TextInputLayout>
-
-      <com.google.android.material.textfield.TextInputLayout
-        style="@style/Widget.AFK.Field"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_3"
-        android:hint="@string/name_optional">
-
-        <com.google.android.material.textfield.TextInputEditText
-          android:id="@+id/name"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:imeOptions="actionNext"
-          android:inputType="textCapSentences"
-          android:maxLines="1" />
-      </com.google.android.material.textfield.TextInputLayout>
-
-      <com.google.android.material.textfield.TextInputLayout
-        style="@style/Widget.AFK.Field"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_3"
-        android:hint="@string/password_optional"
-        app:endIconMode="password_toggle">
-
-        <com.google.android.material.textfield.TextInputEditText
-          android:id="@+id/password"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:imeOptions="actionDone"
-          android:inputType="textPassword"
-          android:maxLines="1" />
-      </com.google.android.material.textfield.TextInputLayout>
-
+      <!-- 2. The name it logs in with. -->
       <TextView
         style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/minecraft_name" />
+
+      <EditText
+        android:id="@+id/username"
+        style="@style/Field"
+        android:layout_marginTop="@dimen/space_2"
+        android:hint="@string/name_example"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="textNoSuggestions|textVisiblePassword" />
+
+      <TextView
+        android:id="@+id/nameHint"
+        style="@style/Text.Caption"
         android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/name_hint"
+        android:textSize="12sp" />
+
+      <!-- 3. Optional, folded. -->
+      <LinearLayout
+        android:id="@+id/moreToggle"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="@dimen/space_3"
+        android:background="@drawable/bg_button_quiet"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_more"
+          android:alpha="0.55" />
+
+        <TextView
+          android:id="@+id/moreLabel"
+          style="@style/Text.Caption"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="6dp"
+          android:text="@string/more_options"
+          android:textColor="@color/ink_soft" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/more"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+          style="@style/Text.Section"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_4"
+          android:text="@string/name_in_app" />
+
+        <EditText
+          android:id="@+id/name"
+          style="@style/Field"
+          android:layout_marginTop="@dimen/space_2"
+          android:hint="@string/name_in_app_hint"
+          android:imeOptions="actionNext"
+          android:importantForAutofill="no"
+          android:inputType="textCapSentences" />
+
+        <TextView
+          style="@style/Text.Section"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_4"
+          android:text="@string/server_password" />
+
+        <EditText
+          android:id="@+id/password"
+          style="@style/Field"
+          android:layout_marginTop="@dimen/space_2"
+          android:hint="@string/password_hint"
+          android:imeOptions="actionDone"
+          android:importantForAutofill="no"
+          android:inputType="textPassword" />
+      </LinearLayout>
+
+      <!-- 4. What it does while you are gone. -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_6"
         android:text="@string/what_it_does" />
@@ -155,27 +212,26 @@
         android:layout_marginTop="@dimen/space_2"
         android:orientation="vertical" />
 
+      <!-- An inline error sits next to the button it blocks. -->
       <TextView
         android:id="@+id/error"
+        style="@style/Text.Caption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_4"
         android:textColor="@color/stop"
-        android:textSize="13.5sp"
         android:visibility="gone" />
     </LinearLayout>
   </androidx.core.widget.NestedScrollView>
 
-  <View
-    android:layout_width="match_parent"
-    android:layout_height="1dp"
-    android:background="@color/line" />
-
-  <com.google.android.material.button.MaterialButton
+  <!-- 5. One action, always reachable. -->
+  <TextView
     android:id="@+id/submit"
-    style="@style/Widget.AFK.Button.Primary"
+    style="@style/Button.Primary"
     android:layout_width="match_parent"
     android:layout_height="@dimen/touch"
-    android:layout_margin="@dimen/space_4"
+    android:layout_marginHorizontal="@dimen/space_5"
+    android:layout_marginTop="@dimen/space_3"
+    android:layout_marginBottom="@dimen/space_4"
     android:text="@string/add_and_run" />
 </LinearLayout>

@@ -31,4 +31,5 @@
   <color name="stop_wash">#2C151D</color>
 
   <color name="scrim">#B3000000</color>
+  <color name="ripple">#24FFFFFF</color>
 </resources>

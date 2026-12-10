@@ -63,6 +63,14 @@ class DetailActivity : AppCompatActivity() {
         binding.tabChat.setOnClickListener { setTab(Tab.CHAT) }
         binding.tabLogs.setOnClickListener { setTab(Tab.LOGS) }
         binding.send.setOnClickListener { send() }
+        binding.message.setOnEditorActionListener { _, action, _ ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                send()
+                true
+            } else {
+                false
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -83,7 +91,7 @@ class DetailActivity : AppCompatActivity() {
         binding.address.text = bot.address
 
         val (label, ink, wash) = when (bot.status) {
-            Status.ONLINE -> Triple(R.string.status_online, R.color.live_ink, R.color.live_wash)
+            Status.ONLINE -> Triple(R.string.status_online, R.color.live, R.color.live_wash)
             Status.CONNECTING -> Triple(R.string.status_connecting, R.color.wait, R.color.wait_wash)
             Status.RECONNECTING -> Triple(R.string.status_reconnecting, R.color.wait, R.color.wait_wash)
             Status.NEEDS_ATTENTION -> Triple(R.string.status_needs_attention, R.color.stop, R.color.stop_wash)
@@ -130,6 +138,8 @@ class DetailActivity : AppCompatActivity() {
         binding.chatList.visibility = if (chat) View.VISIBLE else View.GONE
         binding.logList.visibility = if (chat) View.GONE else View.VISIBLE
         binding.composer.visibility = if (chat) View.VISIBLE else View.GONE
+        // Two words, one of them ink. No background, no pill, no animating
+        // indicator: the colour is the whole state.
         binding.tabChat.setTextColor(getColor(if (chat) R.color.ink else R.color.muted))
         binding.tabLogs.setTextColor(getColor(if (chat) R.color.muted else R.color.ink))
         binding.tabChat.alpha = if (chat) 1f else 0.75f
@@ -141,12 +151,21 @@ class DetailActivity : AppCompatActivity() {
         if (text.isEmpty()) return
         if (where == Where.CLOUD) EngineLink.cloudChat(botId, text) else EngineLink.chat(botId, text)
         binding.message.setText("")
+        Chrome.tick(this)
     }
 
+    /**
+     * Follows the newest line, but only when the reader is already at the
+     * bottom: someone scrolling back through chat must not be yanked forward by
+     * the next message.
+     */
     private fun scrollToEnd(list: androidx.recyclerview.widget.RecyclerView) {
         val count = list.adapter?.itemCount ?: 0
         if (count == 0) return
-        list.post { list.smoothScrollToPosition(count - 1) }
+        val manager = list.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
+        val atBottom = manager.findLastVisibleItemPosition() >= count - 3
+        if (!atBottom) return
+        list.post { list.scrollToPosition(count - 1) }
     }
 
     companion object {

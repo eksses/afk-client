@@ -16,14 +16,24 @@ import app.afkstudio.android.databinding.ItemBotBinding
 /**
  * The list of bots.
  *
- * A `ListAdapter`, so a status change repaints one row instead of the list. With
- * a dozen bots that is the difference between a smooth screen and a stuttery
- * one on a cheap phone.
+ * A `ListAdapter`, so a status change repaints one row instead of the whole
+ * list. With a dozen bots that is the difference between a smooth screen and a
+ * stuttery one on a cheap phone.
+ *
+ * Rows are deliberately tall and sparse: a name, a state, an address, and one
+ * round control. Everything a person might want next is one tap into the card,
+ * not crowded onto it.
  */
 class BotAdapter(
     private val onToggle: (Bot) -> Unit,
     private val onOpen: (Bot) -> Unit
 ) : ListAdapter<Bot, BotAdapter.Row>(Diff) {
+
+    init {
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long = getItem(position).id.hashCode().toLong()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Row {
         val binding = ItemBotBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -36,71 +46,76 @@ class BotAdapter(
 
         fun bind(bot: Bot) {
             val context = binding.root.context
-            binding.name.text = bot.name
-            binding.address.text =
-                if (bot.where == app.afkstudio.android.bot.Where.CLOUD) "${bot.address}  ·  Cloud" else bot.address
-
             val tone = Tone.of(bot.status)
+
+            binding.name.text = bot.name
+            binding.address.text = bot.address
+
             binding.status.setText(tone.label)
             binding.status.setTextColor(ContextCompat.getColor(context, tone.ink))
-            binding.dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, tone.ink))
-            binding.pill.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, tone.wash))
 
-            if (bot.detail.isNullOrEmpty()) {
+            val ink = ColorStateList.valueOf(ContextCompat.getColor(context, tone.ink))
+            binding.dot.backgroundTintList = ink
+            binding.rail.backgroundTintList = ink
+
+            if (bot.detail.isNullOrEmpty() || bot.status == Status.ONLINE) {
                 binding.detail.visibility = View.GONE
             } else {
                 binding.detail.visibility = View.VISIBLE
                 binding.detail.text = bot.detail
-                binding.detail.setTextColor(ContextCompat.getColor(context, tone.ink))
             }
 
+            // Health and food only while the bot is actually in the world; a
+            // number that means "yesterday" is worse than no number. Words, not
+            // glyphs: a heart and a drumstick render as tofu on some phones and
+            // read as decoration on all of them.
             val vitals = buildList {
-                bot.health?.let { add("Health $it") }
-                bot.food?.let { add("Food $it") }
-                bot.ping?.let { add("$it ms") }
+                bot.health?.let { add(context.getString(R.string.vitals_health, it)) }
+                bot.food?.let { add(context.getString(R.string.vitals_food, it)) }
+                bot.ping?.let { add(context.getString(R.string.vitals_ping, it)) }
             }
             if (bot.status == Status.ONLINE && vitals.isNotEmpty()) {
                 binding.vitals.visibility = View.VISIBLE
-                binding.vitals.text = vitals.joinToString("  ·  ")
+                binding.vitals.text = vitals.joinToString("  ")
+                binding.vitals.setTextColor(ContextCompat.getColor(context, R.color.muted))
             } else {
                 binding.vitals.visibility = View.GONE
             }
 
-            // Running bots offer Stop in the danger wash; stopped ones offer Start
-            // in the action colour. One button, one obvious meaning.
+            // One control that does the obvious thing. Stop is drawn as a square
+            // on a soft rose disc; Start as a triangle on the action colour.
             if (bot.isRunning) {
-                binding.toggle.setText(R.string.stop)
-                binding.toggle.backgroundTintList =
-                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.stop_wash))
-                binding.toggle.setTextColor(ContextCompat.getColor(context, R.color.stop))
+                binding.toggle.setImageResource(R.drawable.ic_stop)
+                binding.toggle.background =
+                    ContextCompat.getDrawable(context, R.drawable.bg_icon_danger)
+                binding.toggle.contentDescription = context.getString(R.string.stop)
+                binding.toggle.imageTintList =
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.stop))
             } else {
-                binding.toggle.setText(R.string.start)
-                binding.toggle.backgroundTintList =
-                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.brand))
-                binding.toggle.setTextColor(ContextCompat.getColor(context, R.color.on_brand))
+                binding.toggle.setImageResource(R.drawable.ic_play)
+                binding.toggle.background =
+                    ContextCompat.getDrawable(context, R.drawable.bg_icon_primary)
+                binding.toggle.contentDescription = context.getString(R.string.start)
+                binding.toggle.imageTintList =
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.on_brand))
             }
 
             binding.toggle.setOnClickListener {
                 Chrome.tick(context)
                 onToggle(bot)
             }
-            binding.open.setOnClickListener { onOpen(bot) }
             binding.root.setOnClickListener { onOpen(bot) }
         }
     }
 
-    private data class Tone(val label: Int, val ink: Int, val wash: Int) {
+    private data class Tone(val label: Int, val ink: Int) {
         companion object {
             fun of(status: Status): Tone = when (status) {
-                Status.ONLINE -> Tone(R.string.status_online, R.color.live_ink, R.color.live_wash)
-                Status.CONNECTING, Status.RECONNECTING ->
-                    Tone(
-                        if (status == Status.CONNECTING) R.string.status_connecting else R.string.status_reconnecting,
-                        R.color.wait,
-                        R.color.wait_wash
-                    )
-                Status.NEEDS_ATTENTION -> Tone(R.string.status_needs_attention, R.color.stop, R.color.stop_wash)
-                Status.OFFLINE -> Tone(R.string.status_offline, R.color.muted, R.color.surface_sunken)
+                Status.ONLINE -> Tone(R.string.status_online, R.color.live)
+                Status.CONNECTING -> Tone(R.string.status_connecting, R.color.wait)
+                Status.RECONNECTING -> Tone(R.string.status_reconnecting, R.color.wait)
+                Status.NEEDS_ATTENTION -> Tone(R.string.status_needs_attention, R.color.stop)
+                Status.OFFLINE -> Tone(R.string.status_offline, R.color.muted)
             }
         }
     }

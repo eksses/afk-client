@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A published server. 44dp tall: still comfortable, still a chip. -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
-  android:id="@+id/chip"
   android:layout_width="wrap_content"
-  android:layout_height="36dp"
-  android:layout_marginEnd="@dimen/space_2"
+  android:layout_height="40dp"
+  android:layout_marginEnd="6dp"
   android:background="@drawable/bg_chip"
+  android:fontFamily="sans-serif-medium"
   android:gravity="center"
   android:paddingHorizontal="14dp"
-  android:text="@string/or_pick_one"
   android:textColor="@color/ink"
-  android:textSize="13.5sp" />
+  android:textSize="13sp" />

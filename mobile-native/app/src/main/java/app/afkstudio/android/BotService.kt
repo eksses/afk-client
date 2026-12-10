@@ -20,19 +20,30 @@ import app.afkstudio.android.node.NodeRuntime
 import org.json.JSONObject
 
 /**
- * Keeps bots online with the screen off.
+ * Keeps bots online with the screen off, for days.
  *
- * Three things are needed to hold a TCP session for hours on a stock phone, and
- * this service exists to provide all three:
+ * Three things hold a TCP session open on a stock phone, and this service exists
+ * to provide all three:
  *
- *   1. a foreground service, so the system does not consider the app idle;
- *   2. a partial wake lock, so the CPU is not parked while a bot is waiting on
- *      the network;
- *   3. a battery exemption, asked for once in plain words, so Doze does not
- *      freeze the app anyway.
+ *   1. a foreground service, so the system does not treat the app as idle;
+ *   2. a partial wake lock, so the CPU is not parked while a bot waits on the
+ *      network;
+ *   3. START_STICKY plus a restart path, so being killed by a memory squeeze is
+ *      a pause rather than an ending.
  *
- * The service does no networking itself: Node does that. It starts the runtime,
- * holds the lock, and keeps one quiet line of text up to date.
+ * The service does no networking itself. Node does. The service starts the
+ * runtime, holds the lock and keeps one quiet line of text accurate.
+ *
+ * Deliberate compromises, because they are what "runs 24/7" actually requires:
+ *
+ *   - the wake lock is held for the lifetime of the service, not per bot. A lock
+ *     taken and released around each packet wakes the CPU constantly, which
+ *     costs more battery than holding it;
+ *   - the notification is low importance and silent, but it is never hidden:
+ *     Android kills a foreground service whose notification is suppressed on
+ *     some OEM builds;
+ *   - `onTaskRemoved` does nothing. Swiping the app away is not a request to
+ *     stop the bots; the notification's Stop button is.
  */
 class BotService : Service() {
     companion object {
@@ -75,16 +86,23 @@ class BotService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForegroundCompat(buildNotification("Starting the engine…"))
+        startForegroundCompat(buildNotification(getString(R.string.starting_engine)))
         acquireWakeLock()
         EngineLink.observe(observer)
+        bootEngine()
+    }
 
-        // Unpacking and starting Node reads tens of megabytes; never on the
-        // main thread.
+    /**
+     * Starts Node and reconnects the socket.
+     *
+     * Called from `onCreate` and again from `onStartCommand` if the runtime died
+     * while the service stayed alive (an engine crash, not a service crash).
+     */
+    private fun bootEngine() {
         Thread({
             val port = Starter.port(this)
-            // Start the socket first: it queues `hello` while Node is still
-            // unpacking its libraries, and delivers it the moment the port opens.
+            // The socket first: it queues `hello` while Node is still unpacking
+            // its libraries, and delivers it the moment the port opens.
             EngineLink.attach(port)
             NodeRuntime.start(this, port)
             EngineLink.hello()
@@ -97,19 +115,33 @@ class BotService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP_ALL -> {
-                EngineLink.stopAll()
-                prefs().edit().putBoolean(KEY_WANTED, false).apply()
-                updateNotification("Stopped")
-                stopSelf()
-                return START_NOT_STICKY
-            }
+        if (intent?.action == ACTION_STOP_ALL) {
+            EngineLink.stopAll()
+            prefs().edit().putBoolean(KEY_WANTED, false).apply()
+            updateNotification(getString(R.string.stopped))
+            stopSelf()
+            return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_START) {
-            prefs().edit().putBoolean(KEY_WANTED, true).apply()
+
+        prefs().edit().putBoolean(KEY_WANTED, true).apply()
+
+        // A redelivered intent (the system restarting us after a kill) means the
+        // runtime may or may not still be up. Asking again is free and idempotent.
+        if (NodeRuntime.isRunning) {
+            EngineLink.hello()
+        } else {
+            bootEngine()
         }
+
+        // START_STICKY: if the process is killed for memory, Android brings the
+        // service back with a null intent, and onCreate restarts the engine.
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Swiping the window away is not a request to stop. Do nothing, on
+        // purpose; the notification is how a person stops this.
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
@@ -149,7 +181,9 @@ class BotService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
@@ -183,6 +217,9 @@ class BotService : Service() {
             setShowBadge(false)
             enableVibration(false)
             setSound(null, null)
+            // Do not let a quiet channel be collapsed away: some builds stop the
+            // service when its notification is hidden.
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }

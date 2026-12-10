@@ -33,4 +33,8 @@
   <color name="stop_wash">#FFF0F3</color>
 
   <color name="scrim">#66111827</color>
+
+  <!-- A touch on a quiet surface. Dark enough to be felt, light enough to be
+       mistaken for nothing. -->
+  <color name="ripple">#14111827</color>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The one blue thing on a screen. The ripple is a darker shade of the same
+  cobalt rather than a grey veil, so a press reads as the button responding
+  instead of a shadow passing over it.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/brand_pressed">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="@color/brand" />
+      <corners android:radius="@dimen/corner_small" />
+    </shape>
+  </item>
+</ripple>
