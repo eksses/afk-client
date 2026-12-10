@@ -190,6 +190,14 @@ jobs:
           fi
           tail -5 /tmp/gradle.log
 
+      # The log archive is not readable from everywhere, so the failure is
+      # copied into the pull request where it can be read with a plain request.
+      - name: Report the failure
+        if: failure()
+        run: node scripts/ci-report.mjs /tmp/gradle.log "Android build"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Collect the APKs
         id: apks
         run: |
