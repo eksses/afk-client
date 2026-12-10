@@ -350,7 +350,11 @@ jobs:
       # but Tauri reads tauri.conf.json and Cargo.toml straight off disk, so a
       # tag builds whatever version was last committed. v1.1.0 shipped desktop
       # installers labelled 1.0.0 for exactly this reason.
+      # `shell: bash` because the default on windows-latest is PowerShell, where
+      # `"${TAG#v}"` is not a variable at all — it passes through literally, the
+      # script rejects it, and the whole desktop build is skipped.
       - name: Stamp the tag's version
+        shell: bash
         run: node scripts/set-version.mjs "${TAG#v}"
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
