@@ -289,7 +289,8 @@ jobs:
           cp -r server/dist "dist/$NAME/server"
           cp -r client/dist "dist/$NAME/public"
           cp server/package.json "dist/$NAME/package.json"
-          [ -f docs/self-hosting.md ] && cp docs/self-hosting.md "dist/$NAME/" || true
+          cp docs/SELF-HOSTING.md "dist/$NAME/SELF-HOSTING.md"
+          cp docs/ARTIFACTS.md "dist/$NAME/ARTIFACTS.md"
           cp README.md "dist/$NAME/README.md"
           tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
           rm -rf "dist/$NAME"

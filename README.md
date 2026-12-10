@@ -270,62 +270,94 @@ Tables are created on first boot. Put Caddy, Nginx or Cloudflare in front so
 
 Full walkthrough, including free database tiers: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Desktop app
-
-Prebuilt installers are on the [releases page](https://github.com/eksses/afk-client/releases) — `.msi` for
-Windows, `.dmg` for macOS, `.deb` and `.AppImage` for Linux. Every release is
-built by CI on all three platforms from the same commit.
-
-To build it yourself:
-
-```bash
-# Tray icon, auto-start, and the API bundled as one binary
-npm run icons:desktop
-cd desktop && npm install && npm run sidecar && npm run build
-```
-
-The desktop app keeps bots running after you close the window — it stays in the
-system tray until you quit it. Nothing is installed on the user's machine beyond
-the app itself: Node, the API and the bot engine travel inside it.
-
-The pipeline lives in [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml).
-Push a tag like `v1.2.0` and it type-checks, builds all three platforms, and
-attaches the installers to the release. Run it from the Actions tab to get build
-artifacts without publishing anything.
-
 ## Phone
 
-Two apps, two different jobs.
+One Android app. The bots run on the phone itself: no server, no PC, no account
+needed. Lock the screen and the bot stays online, because the bot engine runs
+inside an Android foreground service rather than in the window.
 
-**The native app (`mobile-native/`) runs the bots on the phone itself.** No
-server, no PC, no account. Close the window, lock the screen — the bot stays
-online, because the engine runs inside an Android foreground service and the
-screen is not what keeps it alive.
+[**Download the APK**](https://github.com/eksses/afk-client/releases/latest). Pick
+the file for your phone — `arm64-v8a` if it was made in the last eight years,
+`universal` if you would rather not think about it. [Which one do I need?](docs/ARTIFACTS.md)
 
-**The Capacitor shell (`mobile/`) is the old approach**: it wraps the web app and
-talks to a server. Both still work; the native one is the one to use if you want
-bots without a server.
+On first launch it asks once for the two things Android will otherwise block: the
+battery exception (without it, the bot dies when the screen does) and
+notifications. Then one screen with three choices — **this phone**, **the official
+server**, or **your own server** — and every one of them stays available afterwards
+as a segment on the main screen. Nothing is a one-time decision.
+
+[**A ten-minute guide to the app**](docs/PHONE-GUIDE.md) — install, permissions,
+what the three options actually mean, and how to keep it alive.
+
+The bots you own all appear in one list: those running on the phone, those running
+on the official server, and those on any server you added yourself. The switch at
+the top changes which of them you are looking at.
 
 ```bash
 cd mobile-native
 npm install
-npm run bundle:engine      # packs the bot engine into the APK
-npm run build:apk          # needs JDK 17 and the Android SDK
+npm run build              # fetch Node, pack the engine, assemble the release APK
+# needs JDK 17 and the Android SDK; `npm run build:debug` for a debug build
 ```
 
-The APK lands in `mobile-native/android/app/build/outputs/apk/release/`. If you
-would rather not install a toolchain, [the workflow](.github/workflows/android.yml)
-builds it for you and attaches it to a tag — push `android-v1.0.0` and download
-the result from Releases.
+The APK lands in `mobile-native/android/app/build/outputs/apk/release/`. You do
+not need a toolchain: pushing a `v*` tag builds and publishes it.
 
-**Where it points.** The app ships with the address published in this repository
-(`defaults.json`), and checks GitHub for a newer one each time it starts. Type any
-other address in Settings to use your own server instead. Both paths are first
-class: *On this phone* and *Cloud server* are two tabs on the same screen.
+### Where the app points
 
-**What it needs.** Android 8 or newer, and about 90 MB of storage. Battery optimisation off
-for this app, or Android will pause it when the screen goes dark — the app asks
-once, in plain words, and never nags again.
+The address of the official server is not compiled into the app. It is read from
+**[`defaults.json`](defaults.json)** in this repository, at runtime, from
+`raw.githubusercontent.com`:
+
+```json
+"cloud": { "url": "https://afk-studio.vercel.app", "label": "AFK Studio cloud" }
+```
+
+Edit that file in a pull request and the next time the app looks, it is pointing
+somewhere else. Change the server, not the app.
+
+- The app **re-reads it when the last copy is more than two days old**, not on
+  every launch: a missing network is not a reason to make you wait. You can force
+  a check by tapping the line that says when it was last checked.
+- If GitHub cannot be reached, the app keeps the last copy it fetched, and if it
+  has never fetched one, it uses the copy baked into the build at the time.
+- The address on the Servers screen is **read-only on purpose**. The official
+  server is the same server for everyone; a field there would only be a way to
+  break the app by accident. Your own server goes in its own card, and adding one
+  never signs you out of the official one.
+- [`servers.json`](servers.json) holds the suggested Minecraft servers the app
+  offers as starting points. Add entries there by pull request; `"enabled": false`
+  hides one without deleting it.
+
+An account is per server. Signing in to the official server and signing in to
+yours are two separate things, with two separate sessions, and either card can
+sign out without touching the other.
+
+**What it needs.** Android 8 or newer, about 50 MB installed. The battery
+exception, which the app asks for on first launch.
+
+## Desktop
+
+The desktop app runs on Windows, macOS and Linux, keeps bots alive after you close
+the window, and bundles Node, the API and the bot engine so nothing else needs
+installing. A tray icon, auto-start, and one binary.
+
+It is **temporarily out of the release pipeline** while the Android and web
+versions get the attention — the Tauri matrix was adding twenty minutes to every
+tag. The source is untouched. Set the repository variable `DESKTOP_RELEASES` to
+`true` and the three installers ship with the next tag again.
+[What the `.exe` and `.msi` actually are](docs/ARTIFACTS.md).
+
+```bash
+npm run icons:desktop
+cd desktop && npm install && npm run sidecar && npm run build
+```
+
+## Web and self-hosting
+
+The React console and the Node server are packaged together as one archive and
+attached to every release as `afk-studio-server-<version>.tar.gz`. It is the same
+code the official server runs. [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
 
 ## Plans
 
@@ -349,25 +381,30 @@ npm run smoke         # engine and validation checks, no network needed
 npm run admin:smoke   # the admin API end to end, against a running server
 npm run build         # production bundles
 npm run icons:desktop # regenerate the desktop icon set
+
+cd mobile-native/engine && npm test   # 19 bot-engine tests, no network
+node mobile-native/scripts/check-resources.mjs   # duplicate strings, bad XML
 ```
 
-CI runs the first two on every push and pull request.
+CI runs all of these on every push and pull request. A tag publishes the APK, the
+web bundle and, when `DESKTOP_RELEASES` is on, the desktop installers.
 
 ## Project layout
 
 ```
 server/         API, bot engine, plugins, storage   (TypeScript, Node 20+)
-client/         React 19 + Vite + Tailwind app      (installable PWA)
-desktop/        Tauri v2 shell with a bundled engine
-mobile/         Capacitor project for Android and iOS
-mobile-native/  Native Android app: the engine runs on the phone
+client/         React 19 + Vite + Tailwind console  (installable PWA)
+desktop/        Tauri v2 shell with a bundled engine (not built at the moment)
+mobile-native/  Native Android app: the bot engine runs on the phone
+mobile/         Older Capacitor shell, wraps the web app
 install.sh      one-command Linux server installer
 servers.json    Suggested servers, read by the app
-defaults.json   The cloud address the app starts with
-docs/           Architecture, self-hosting, deployment, plugins
+defaults.json   The official server address the app reads at runtime
+docs/           Artifacts, architecture, self-hosting, deployment, plugins
 ```
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+More detail: [every download explained](docs/ARTIFACTS.md) ·
+[the phone app](docs/PHONE-GUIDE.md) · [architecture](docs/ARCHITECTURE.md).
 
 <details>
 <summary><b>A few things worth knowing</b></summary>
