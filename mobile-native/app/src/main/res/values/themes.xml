@@ -21,6 +21,12 @@
     <item name="android:windowAnimationStyle">@style/Animation.AFK</item>
   </style>
 
+  <!--
+    parent="" on the leaf styles below is deliberate. A dotted style name makes
+    aapt look for the prefix as a parent style ("Text", "Widget.AFK"), which does
+    not exist and fails the resource link. Turning implicit inheritance off keeps
+    the readable names and the build.
+  -->
   <style name="Animation.AFK" parent="@android:style/Animation.Activity">
     <item name="android:activityOpenEnterAnimation">@anim/slide_in</item>
     <item name="android:activityOpenExitAnimation">@anim/fade_out</item>
@@ -28,14 +34,14 @@
     <item name="android:activityCloseExitAnimation">@anim/slide_out</item>
   </style>
 
-  <style name="Text.Display">
+  <style name="Text.Display" parent="">
     <item name="android:textSize">30sp</item>
     <item name="android:textColor">@color/ink</item>
     <item name="android:letterSpacing">-0.02</item>
     <item name="android:fontFamily">sans-serif-medium</item>
   </style>
 
-  <style name="Text.Section">
+  <style name="Text.Section" parent="">
     <item name="android:textSize">12sp</item>
     <item name="android:textColor">@color/muted</item>
     <item name="android:letterSpacing">0.08</item>
@@ -43,30 +49,30 @@
     <item name="android:fontFamily">sans-serif-medium</item>
   </style>
 
-  <style name="Text.Title">
+  <style name="Text.Title" parent="">
     <item name="android:textSize">17sp</item>
     <item name="android:textColor">@color/ink</item>
     <item name="android:fontFamily">sans-serif-medium</item>
   </style>
 
-  <style name="Text.Body">
+  <style name="Text.Body" parent="">
     <item name="android:textSize">15sp</item>
     <item name="android:textColor">@color/ink_soft</item>
     <item name="android:lineSpacingExtra">3sp</item>
   </style>
 
-  <style name="Text.Caption">
+  <style name="Text.Caption" parent="">
     <item name="android:textSize">13sp</item>
     <item name="android:textColor">@color/muted</item>
   </style>
 
-  <style name="Text.Mono">
+  <style name="Text.Mono" parent="">
     <item name="android:textSize">12sp</item>
     <item name="android:textColor">@color/ink_soft</item>
     <item name="android:fontFamily">monospace</item>
   </style>
 
-  <style name="Widget.AFK.Card">
+  <style name="Widget.AFK.Card" parent="">
     <item name="android:background">@drawable/bg_card</item>
     <item name="android:padding">@dimen/card_padding</item>
   </style>
