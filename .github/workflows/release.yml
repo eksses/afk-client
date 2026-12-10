@@ -266,12 +266,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
+      # libwebkit2gtk is what Tauri draws the app in; the rest is the AppImage
+      # and tray tooling. Missing these is the classic Linux bundler failure.
       - name: Install Linux packages
         if: matrix.packages != ''
         run: |
           sudo apt-get update
           sudo apt-get install -y ${{ matrix.packages }}
 
+      # Must come before the Rust cache, or the cache has no toolchain to hash.
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}

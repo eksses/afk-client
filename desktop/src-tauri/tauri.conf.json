@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "identifier": "app.afkstudio.desktop",
   "build": {
-    "beforeDevCommand": "npm --workspace client run dev",
-    "beforeBuildCommand": "npm --workspace client run build",
+    "beforeDevCommand": "npm --prefix ../client run dev",
+    "beforeBuildCommand": "npm --prefix ../client run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../../client/dist"
   },
