@@ -336,13 +336,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+      # Installers only. Tauri leaves plain executables in the target folder too
+      # (the app and the sidecar it launches), and those are not installable: the
+      # app's needs the sidecar beside it, and the sidecar alone does nothing
+      # when double-clicked. The MSI/NSIS installers contain both.
       - name: Collect installers
         shell: bash
         run: |
           mkdir -p dist
           find desktop/src-tauri/target -maxdepth 4 -type f \
             \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' \
-               -o -name '*.exe' -o -name '*.dmg' -o -name '*.tar.gz' \) \
+               -o -name '*.dmg' -o -name '*.tar.gz' \) \
             -exec cp {} dist/ \;
           # The three platforms upload into one release, so the names must not
           # collide and must say which machine they are for.
@@ -430,12 +434,21 @@ jobs:
       - name: Write the notes
         run: node scripts/release-notes.mjs "${{ steps.version.outputs.name }}" > notes.md
 
-      # The sidecar is bundled inside the desktop app; the copy at the top level
-      # is Tauri's build output, not something to download. Shipping it invites
-      # people to run a server binary by double-clicking, which does nothing they
-      # want. The Windows app installer already contains it.
-      - name: Drop the unpackaged sidecars
-        run: rm -f artifacts/afk-server-* artifacts/*sidecar*
+      # Belt and braces: an older artifact set may still contain a stray binary,
+      # and a release page with a 68 MB server executable on it is worse than one
+      # with a stale download.
+      - name: Drop anything that is not an installer
+        run: |
+          find artifacts -type f ! \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' \
+            -o -name '*.AppImage' -o -name '*.msi' -o -name '*.dmg' -o -name '*.tar.gz' \) \
+            -print -delete
+          # And strip them from the previous release, so the download page of the
+          # version people are actually downloading is not the old one.
+          gh release delete-asset "${{ steps.version.outputs.tag }}" afk-server-windows.exe --yes || true
+          gh release delete-asset "${{ steps.version.outputs.tag }}" afk-studio-windows.exe --yes || true
+          ls -lh artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish
         uses: softprops/action-gh-release@v2
