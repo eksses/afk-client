@@ -1,29 +1,62 @@
 #!/usr/bin/env node
 /**
- * Turns a Gradle failure into a short note for the workflow step summary.
+ * Turns a Gradle log into a summary a person can read in the Actions tab.
  *
- * Why this exists: the raw build log is a separate archive that a restricted
- * network cannot fetch, while the step summary is part of the check run and can
- * be read with a single API call. The interesting part of a Gradle failure is
- * the "What went wrong" section; everything above it is noise.
+ * Gradle buries the actual cause under sixty lines of "What went wrong:" prose
+ * and a build scan offer. This pulls out the lines that matter and groups the
+ * rest, so a failed build says something instead of printing a wall.
+ *
+ * Usage: node gradle-failure-note.mjs /tmp/gradle.log >> "$GITHUB_STEP_SUMMARY"
  */
 import { readFileSync } from 'node:fs';
 
-const file = process.argv[2];
-let text = '';
+const path = process.argv[2];
+let log = '';
 try {
-  text = readFileSync(file, 'utf8');
+  log = readFileSync(path, 'utf8');
 } catch {
-  console.log('### Build failed\n\nNo log was written.');
+  console.log('No Gradle log was written.');
   process.exit(0);
 }
 
-// Strip ANSI colour codes, then keep the part that names a cause.
-const plain = text.replace(/\u001b\[[0-9;]*m/g, '');
-const at = plain.lastIndexOf('What went wrong');
-const excerpt = at >= 0 ? plain.slice(at, at + 3000) : plain.slice(-3000);
+const lines = log.split('\n');
 
-console.log('### Gradle failed\n');
-console.log('```text');
-console.log(excerpt.trim());
-console.log('```');
+const errors = [];
+for (let i = 0; i < lines.length; i += 1) {
+  const line = lines[i];
+  if (/^e: |^\s*e: |error:|FAILURE: Build failed|Caused by:|^> Task .* FAILED/.test(line)) {
+    errors.push(line.trim());
+    // Kotlin and javac both put the explanation on the following lines.
+    for (let j = i + 1; j < Math.min(i + 6, lines.length); j += 1) {
+      const next = lines[j].trim();
+      if (!next) break;
+      if (/^e: |^error:|^Caused by:/.test(next)) break;
+      errors.push(`   ${next}`);
+    }
+  }
+}
+
+const unique = [...new Set(errors)].slice(0, 60);
+
+const out = [];
+out.push('## Gradle failed');
+out.push('');
+if (unique.length === 0) {
+  out.push('No error lines matched. Last 40 lines of the log:');
+  out.push('');
+  out.push('```');
+  out.push(...lines.slice(-40));
+  out.push('```');
+} else {
+  out.push('```');
+  out.push(...unique);
+  out.push('```');
+}
+
+const kotlin = unique.filter((line) => line.startsWith('e:')).length;
+if (kotlin > 0) {
+  out.push('');
+  out.push(`${kotlin} Kotlin error${kotlin === 1 ? '' : 's'}. The first one is usually the only real one; the rest cascade from it.`);
+}
+
+process.stdout.write(out.join('\n'));

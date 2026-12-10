@@ -9,13 +9,22 @@ name: Release
 #     installs straight over any older build with no uninstall
 #   → desktop installers for Linux, Windows and macOS
 #
-# Both platforms can also be built on their own (`android.yml`, `desktop.yml`);
-# this file is what guarantees they land in the same release, with the same
-# version number, from the same commit.
+# Pull requests run this too, but only the APK: enough to catch a broken screen
+# without spending 15 minutes per platform on Rust. `desktop.yml` stays for a
+# desktop-only rebuild; releases are always published from here, so both apps
+# always carry the same version from the same commit.
 
 on:
   push:
     tags: ['v*']
+  # Pull requests build the APK only, so a broken screen is caught in review
+  # instead of after the tag is pushed. Nothing is published from a PR.
+  pull_request:
+    paths:
+      - 'mobile-native/**'
+      - 'servers.json'
+      - 'defaults.json'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -107,18 +116,39 @@ jobs:
       - name: Set the version from the tag
         id: version
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            # A pull request: a throwaway version, high enough that it can be
+            # installed over anything, low enough that it sorts below 0.0.1.
+            TAG="v0.0.0-pr${{ github.run_number }}"
+          fi
           VERSION="${TAG#v}"
-          MAJOR=$(echo "$VERSION" | cut -d. -f1)
-          MINOR=$(echo "$VERSION" | cut -d. -f2)
-          PATCH=$(echo "$VERSION" | cut -d. -f3)
-          CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          MAJOR=$(echo "$VERSION" | cut -d. -f1 | tr -dc '0-9'); MAJOR=${MAJOR:-0}
+          MINOR=$(echo "$VERSION" | cut -d. -f2 | tr -dc '0-9'); MINOR=${MINOR:-0}
+          PATCH=$(echo "$VERSION" | cut -d. -f3 | tr -dc '0-9'); PATCH=${PATCH:-0}
+          CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH + 1 ))
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Building $VERSION (versionCode $CODE)"
 
       # npm scripts rather than `node scripts/...`: npm puts node_modules/.bin on
       # PATH, which is what lets `npm pack` find the registry config and mirrors.
+      # Whether a signing key exists decides the rest of the job. GitHub does not
+      # allow secrets in `if:`, so it is computed once here.
+      - name: Check for a signing key
+        env:
+          AFK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$AFK_KEYSTORE_B64" ]; then
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret. Building an unsigned APK."
+          fi
+
       - name: Fetch the Node runtime
         working-directory: mobile-native
         run: npm run node:fetch
@@ -131,17 +161,20 @@ jobs:
         working-directory: mobile-native/engine
         run: npm ci --no-audit --no-fund
 
+      # Secrets cannot appear in an `if:` expression, so the presence of a key is
+      # passed in as an environment flag by the step above it.
       - name: Decode the signing key
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-        run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          AFK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$AFK_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
 
       - name: Build
         working-directory: mobile-native
         env:
           AFK_VERSION_NAME: ${{ steps.version.outputs.name }}
           AFK_VERSION_CODE: ${{ steps.version.outputs.code }}
-          AFK_KEYSTORE_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && format('{0}/release.keystore', github.workspace) || '' }}
+          AFK_KEYSTORE_FILE: ${{ env.HAS_KEYSTORE == 'true' && format('{0}/release.keystore', github.workspace) || '' }}
           AFK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AFK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AFK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -188,6 +221,8 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.label }})
     needs: verify
+    # Rust builds are the expensive part; skip them for pull requests.
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -294,6 +329,7 @@ jobs:
   publish:
     name: Publish the release
     needs: [android, desktop]
+    if: github.ref_type == 'tag' || github.event.inputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
