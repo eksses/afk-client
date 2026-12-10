@@ -311,13 +311,13 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
           npx --yes @yao-pkg/pkg server/dist/index.js \
             --targets node22-${{ matrix.target }} \
-            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}" 2>&1 | tail -30
+            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}" 2>&1 | tee /tmp/pkg.log | tail -30
         env:
           PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
 
       - name: Report the failure
         if: failure()
-        run: node scripts/ci-report.mjs "" "Desktop build (${{ matrix.label }})"
+        run: node scripts/ci-report.mjs /tmp/pkg.log "Desktop build (${{ matrix.label }})"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -354,6 +354,37 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # The desktop sidecar is the fragile step (it packages a Node binary), and it
+  # is the only one worth checking on every pull request without paying for
+  # three Rust builds. This job is the same command the desktop matrix runs.
+  # ---------------------------------------------------------------------------
+  sidecar:
+    name: Desktop sidecar
+    needs: verify
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Package the server into one binary
+        run: |
+          set -o pipefail
+          npm --workspace server run build 2>&1 | tail -10
+          npx --yes @yao-pkg/pkg server/dist/index.js \
+            --targets node22-linux-x64 \
+            --output /tmp/afk-server 2>&1 | tee /tmp/pkg.log | tail -25
+          test -s /tmp/afk-server || { echo "the sidecar binary was not produced"; exit 1; }
+          ls -lh /tmp/afk-server
+      - name: Report the failure
+        if: failure()
+        run: node scripts/ci-report.mjs /tmp/pkg.log "Desktop sidecar"
 
   # ---------------------------------------------------------------------------
   # One release, everything attached, notes written for a person.
