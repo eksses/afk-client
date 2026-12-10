@@ -46,18 +46,13 @@ jobs:
       - name: Pack the engine the way the APK will ship it
         working-directory: mobile-native
         run: node scripts/bundle-engine.mjs
-      - name: The library patch must match the installed version
-        working-directory: mobile-native
-        run: |
-          node scripts/patch-nodejs-mobile.mjs
-          grep -q "app/src/main/assets" node_modules/nodejs-mobile-react-native/android/build.gradle
       - name: The packed engine must still load Minecraft data
         working-directory: mobile-native
         run: node -e "
           const data = require('./android/app/src/main/assets/nodejs-project/node_modules/minecraft-data');
           const version = data.supportedVersions.pc.at(-1);
           const loaded = data(version);
-          if (!loaded?.blocks) throw new Error('minecraft-data did not load ' + version);
+          if (!loaded?.protocol) throw new Error('minecraft-data did not load ' + version);
           console.log('minecraft-data ok for', version);
           process.exit(0);
           "
@@ -96,9 +91,13 @@ jobs:
         working-directory: mobile-native/engine
         run: npm ci --no-audit --no-fund
 
+      # `postinstall` runs this too; run it directly as well so a failure names
+      # the reason instead of hiding inside `npm install`.
       - name: Point the Node runtime at the app's assets
         working-directory: mobile-native
-        run: node scripts/patch-nodejs-mobile.mjs
+        run: |
+          node scripts/patch-nodejs-mobile.mjs
+          grep -q "app/src/main/assets" node_modules/nodejs-mobile-react-native/android/build.gradle
 
       - name: Pack the engine into the APK assets
         working-directory: mobile-native
