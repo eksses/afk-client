@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BellRing,
   Database,
   Download,
   HardDrive,
@@ -178,6 +179,38 @@ export function Settings() {
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[12px] text-muted">
             <MonitorSmartphone size={13} /> Install the web app from your browser menu for the same console on a phone.
+          </p>
+        </Card>
+
+        <Card className="p-4">
+          <SectionTitle
+            title="Alerts"
+            hint={user?.isPro ? 'Get a Discord message when a bot is kicked.' : 'Discord alerts are part of Pro.'}
+            action={
+              user?.isPro ? null : (
+                <a href="#/hosting" className="text-[12.5px] font-medium text-brand hover:underline">
+                  See Pro
+                </a>
+              )
+            }
+          />
+          <Field
+            label="Discord webhook"
+            htmlFor="discord-webhook"
+            hint="Channel settings, Integrations, Webhooks, Copy URL. Leave empty to use the server default."
+          >
+            <input
+              id="discord-webhook"
+              className={`${inputClass} font-mono text-[12px]`}
+              value={settings['alerts.discordWebhook'] ?? ''}
+              onChange={(event) => void persistSetting('alerts.discordWebhook', event.target.value)}
+              placeholder="https://discord.com/api/webhooks/…"
+              disabled={!user?.isPro}
+              spellCheck={false}
+            />
+          </Field>
+          <p className="mt-2 flex items-center gap-1.5 text-[12px] text-muted">
+            <BellRing size={13} /> Sent at most once every 5 minutes per bot, so a restarting server cannot flood your channel.
           </p>
         </Card>
 

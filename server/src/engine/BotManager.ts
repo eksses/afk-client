@@ -3,6 +3,7 @@ import { friendlyNetworkError } from '../lib/friendly.js';
 import type { AfkPreset, BotLiveState, BotRecord, ChatLine, EngineEvent } from '../types.js';
 
 import type { Database } from '../db/index.js';
+import { notifyKick } from '../services/alerts.js';
 
 export interface EngineSubscriber {
   (botId: string, event: EngineEvent | { type: 'log'; line: string }): void;
@@ -69,6 +70,9 @@ export class BotManager {
         }
         if (event.type === 'session') {
           const record = this.records.get(botId);
+          if (record && (event.kind === 'kicked' || event.kind === 'error') && this.db) {
+            void notifyKick(this.db, record, event.message);
+          }
           if (record) {
             this.db?.history
               .appendEvent({

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, Check, Server, Smartphone, Wifi, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Server, Smartphone, Wifi, X } from 'lucide-react';
 import { api, type BotInput } from '../lib/api';
 import type { AfkPreset, Bot } from '../lib/types';
 import { Button, Field, Segmented, Toggle, inputClass } from './ui';
@@ -20,19 +20,35 @@ const PRESETS: { value: AfkPreset; label: string; hint: string }[] = [
   { value: 'still', label: 'Stand still', hint: 'No movement at all. Some servers will kick this.' }
 ];
 
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const USERNAME = /^[A-Za-z0-9_]{3,16}$/;
+
 type PingState =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'ok'; detail: string }
   | { state: 'offline'; detail: string };
 
+const STEPS = ['Server', 'Bot account', 'Where it runs'] as const;
+
+/**
+ * Add-bot wizard.
+ *
+ * Three short steps instead of one long form: server, account, hosting. A new
+ * player never has to read about proxies, versions or presets to get in game;
+ * everything technical lives in "More options".
+ */
 export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }: Props) {
+  const editing = Boolean(bot);
+  const [step, setStep] = useState(0);
+
   const [name, setName] = useState(bot?.name ?? initial?.name ?? '');
   const [edition, setEdition] = useState<'java' | 'bedrock'>(bot?.edition ?? initial?.edition ?? 'java');
   const [host, setHost] = useState(bot?.host ?? initial?.host ?? '');
   const [username, setUsername] = useState(bot?.username ?? initial?.username ?? '');
   const [runMode, setRunMode] = useState<'pc' | 'cloud'>(bot?.runMode ?? initial?.runMode ?? 'pc');
-  const [advancedOpen, setAdvancedOpen] = useState(Boolean(bot));
+  const [advancedOpen, setAdvancedOpen] = useState(editing);
 
   const [version, setVersion] = useState(bot?.version ?? '');
   const [authType, setAuthType] = useState<'offline' | 'microsoft' | 'xbox'>(bot?.authType ?? 'offline');
@@ -47,7 +63,7 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
   const [autoAuth, setAutoAuth] = useState(bot?.autoAuth ?? initial?.autoAuth ?? true);
   const [versions, setVersions] = useState<string[]>([]);
   const [showVersionList, setShowVersionList] = useState(false);
-
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [ping, setPing] = useState<PingState>({ state: 'idle' });
 
   useEffect(() => {
@@ -59,8 +75,58 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
 
   const port = edition === 'bedrock' ? 19132 : 25565;
 
+  // Suggest a name and username from the server address the first time around.
+  useEffect(() => {
+    if (editing) return;
+    if (!name && host && !initial?.name) {
+      const cleaned = host.replace(/^.*?:\/\//, '').split(':')[0]?.replace(/^www\./, '') ?? '';
+      if (cleaned && !USERNAME.test(name)) {
+        const base = cleaned.split('.')[0] ?? '';
+        if (base && base.length >= 3) {
+          setName(`${base.slice(0, 18)} keeper`.trim());
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host]);
+
+  const errors = useMemo(() => {
+    const result: Record<string, string> = {};
+    if (name.trim().length < 2) result.name = 'Give the bot a name so you can find it later.';
+    if (name.trim().length > 40) result.name = 'Keep the name under 40 characters.';
+
+    const rawHost = host.trim().toLowerCase().replace(/^minecraft:\/\//, '').replace(/^https?:\/\//, '');
+    const hostOnly = rawHost.split(':')[0] ?? '';
+    if (!hostOnly) result.host = 'Enter the address of your server.';
+    else if (!IPV4.test(hostOnly) && !HOSTNAME.test(hostOnly)) {
+      result.host = 'That does not look like a server address. Try play.example.net';
+    } else if (IPV4.test(hostOnly) && hostOnly.split('.').some((part) => Number(part) > 255)) {
+      result.host = 'That IP address is not valid.';
+    } else if (rawHost.includes(':') && !/:\d{2,5}$/.test(rawHost)) {
+      result.host = 'The port needs to be a number, like play.example.net:25566';
+    }
+
+    if (!USERNAME.test(username.trim())) {
+      result.username = 'Use 3–16 letters, numbers or underscores.';
+    }
+    return result;
+  }, [name, host, username]);
+
+  const stepValid = (index: number): boolean => {
+    if (index === 0) return !errors.host;
+    if (index === 1) return !errors.username && !errors.name;
+    return true;
+  };
+
+  const goNext = () => {
+    setTouched({ host: true, username: true, name: true });
+    if (!stepValid(step)) return;
+    setStep((current) => Math.min(STEPS.length - 1, current + 1));
+  };
+
   const checkServer = async () => {
     if (!host.trim()) return;
+    setTouched((current) => ({ ...current, host: true }));
     setPing({ state: 'checking' });
     try {
       const result = await api.pingServer({ host: host.trim(), edition });
@@ -86,6 +152,11 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    setTouched({ host: true, username: true, name: true });
+    if (!stepValid(0) || !stepValid(1)) {
+      setStep(!stepValid(0) ? 0 : 1);
+      return;
+    }
     onSubmit({
       name: name.trim(),
       edition,
@@ -104,136 +175,240 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
     });
   };
 
+  const showStep = (index: number) => editing || step === index;
+
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Bot name" htmlFor="bot-name" hint="Anything you will recognise, like “Aternos keeper”.">
-        <input
-          id="bot-name"
-          className={inputClass}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Aternos keeper"
-          autoComplete="off"
-          required
-          maxLength={40}
-        />
-      </Field>
+    <form onSubmit={submit} className="space-y-5">
+      {!editing ? (
+        <ol className="flex items-center gap-1.5" aria-label="Add bot steps">
+          {STEPS.map((label, index) => {
+            const done = index < step;
+            const active = index === step;
+            return (
+              <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => (index < step ? setStep(index) : goNext())}
+                  aria-current={active ? 'step' : undefined}
+                  className="flex min-h-[32px] min-w-0 items-center gap-1.5 text-left"
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium ${
+                      done
+                        ? 'border-live bg-live-soft text-live'
+                        : active
+                          ? 'border-brand bg-brand text-white'
+                          : 'border-line bg-surface-2 text-muted'
+                    }`}
+                  >
+                    {done ? <Check size={12} /> : index + 1}
+                  </span>
+                  <span
+                    className={`truncate text-[12px] font-medium ${active ? 'text-ink' : done ? 'text-ink-soft' : 'text-muted'}`}
+                  >
+                    {label}
+                  </span>
+                </button>
+                {index < STEPS.length - 1 ? <span className="h-px flex-1 bg-line" aria-hidden /> : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
 
-      <Field label="Edition" hint="Java is for PCs. Bedrock covers phones, consoles and Geyser servers.">
-        <Segmented
-          label="Edition"
-          value={edition}
-          onChange={(next) => {
-            setEdition(next);
-            setAuthType('offline');
-            setPing({ state: 'idle' });
-          }}
-          options={[
-            { value: 'java', label: 'Java', icon: <Server size={15} /> },
-            { value: 'bedrock', label: 'Bedrock', icon: <Smartphone size={15} /> }
-          ]}
-        />
-      </Field>
+      {/* ── Step 1: the server ─────────────────────────────────────── */}
+      {showStep(0) ? (
+        <div className="space-y-4">
+          <Field label="Edition" hint="Java for PC servers. Bedrock covers phones, consoles and Geyser servers.">
+            <Segmented
+              label="Edition"
+              value={edition}
+              onChange={(next) => {
+                setEdition(next);
+                setAuthType('offline');
+                setPing({ state: 'idle' });
+              }}
+              options={[
+                { value: 'java', label: 'Java', icon: <Server size={15} /> },
+                { value: 'bedrock', label: 'Bedrock', icon: <Smartphone size={15} /> }
+              ]}
+            />
+          </Field>
 
-      <Field
-        label="Server address"
-        htmlFor="bot-host"
-        hint={`Port ${port} is used automatically. Add :port only if your server is different.`}
-        error={ping.state === 'offline' ? ping.detail : undefined}
-      >
-        <div className="flex gap-2">
-          <input
-            id="bot-host"
-            className={inputClass}
-            value={host}
-            onChange={(event) => {
-              setHost(event.target.value);
-              setPing({ state: 'idle' });
-            }}
-            placeholder={edition === 'bedrock' ? 'play.example.net or 192.168.1.20' : 'play.example.net'}
-            autoComplete="off"
-            spellCheck={false}
-            inputMode="url"
-            required
-          />
-          <Button type="button" onClick={checkServer} loading={ping.state === 'checking'} icon={<Wifi size={15} />}>
-            Check
-          </Button>
+          <Field
+            label="Server address"
+            htmlFor="bot-host"
+            hint={`Port ${port} is used automatically unless you add one, like play.example.net:25566.`}
+            error={touched.host ? errors.host : ping.state === 'offline' ? ping.detail : undefined}
+          >
+            <div className="flex gap-2">
+              <input
+                id="bot-host"
+                className={inputClass}
+                value={host}
+                onChange={(event) => {
+                  setHost(event.target.value);
+                  setPing({ state: 'idle' });
+                }}
+                onBlur={() => setTouched((current) => ({ ...current, host: true }))}
+                placeholder={edition === 'bedrock' ? 'play.example.net or 192.168.1.20' : 'play.example.net'}
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+                aria-invalid={Boolean(touched.host && errors.host)}
+                required
+              />
+              <Button type="button" onClick={checkServer} loading={ping.state === 'checking'} icon={<Wifi size={15} />}>
+                Check
+              </Button>
+            </div>
+            {ping.state === 'ok' ? (
+              <p className="flex items-center gap-1.5 text-[12.5px] text-live">
+                <Check size={13} /> Server answered{ping.detail ? ` · ${ping.detail}` : ''}
+              </p>
+            ) : null}
+          </Field>
         </div>
-        {ping.state === 'ok' ? (
-          <p className="flex items-center gap-1.5 text-[12.5px] text-live">
-            <Check size={13} /> Server answered{ping.detail ? ` · ${ping.detail}` : ''}
-          </p>
-        ) : null}
-      </Field>
+      ) : null}
 
-      <Field
-        label="Bot username"
-        htmlFor="bot-username"
-        hint={
-          authType === 'offline'
-            ? '3–16 letters, numbers or underscores. This name appears in the player list.'
-            : 'Use the Xbox or Microsoft account email and sign in on this device when asked.'
-        }
-      >
-        <input
-          id="bot-username"
-          className={inputClass}
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          placeholder="AFK_Kid"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={40}
-          required
-        />
-      </Field>
+      {/* ── Step 2: the account ────────────────────────────────────── */}
+      {showStep(1) ? (
+        <div className="space-y-4">
+          <Field
+            label="Bot username"
+            htmlFor="bot-username"
+            hint={
+              authType === 'offline' || edition === 'bedrock'
+                ? '3–16 letters, numbers or underscores. This is the name in the player list.'
+                : 'The Microsoft account email. You will sign in once when it first joins.'
+            }
+            error={touched.username ? errors.username : undefined}
+          >
+            <input
+              id="bot-username"
+              className={inputClass}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, username: true }))}
+              placeholder="AFK_Kid"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={40}
+              aria-invalid={Boolean(touched.username && errors.username)}
+              required
+            />
+          </Field>
 
-      {edition === 'java' ? (
-        <Field label="Sign-in method">
-          <Segmented
-            label="Sign-in method"
-            value={authType === 'microsoft' ? 'microsoft' : 'offline'}
-            onChange={(next) => setAuthType(next)}
-            options={[
-              { value: 'offline', label: 'Just a username' },
-              { value: 'microsoft', label: 'Microsoft account' }
-            ]}
-          />
-        </Field>
-      ) : (
-        <Field label="Sign-in method">
-          <Segmented
-            label="Sign-in method"
-            value={authType === 'xbox' ? 'xbox' : 'offline'}
-            onChange={(next) => setAuthType(next)}
-            options={[
-              { value: 'offline', label: 'Offline username' },
-              { value: 'xbox', label: 'Xbox Live' }
-            ]}
-          />
-        </Field>
-      )}
+          <Field label="Sign-in method">
+            {edition === 'java' ? (
+              <Segmented
+                label="Sign-in method"
+                value={authType === 'microsoft' ? 'microsoft' : 'offline'}
+                onChange={(next) => setAuthType(next)}
+                options={[
+                  { value: 'offline', label: 'Just a username' },
+                  { value: 'microsoft', label: 'Microsoft account' }
+                ]}
+              />
+            ) : (
+              <Segmented
+                label="Sign-in method"
+                value={authType === 'xbox' ? 'xbox' : 'offline'}
+                onChange={(next) => setAuthType(next)}
+                options={[
+                  { value: 'offline', label: 'Offline username' },
+                  { value: 'xbox', label: 'Xbox Live' }
+                ]}
+              />
+            )}
+          </Field>
 
-      <Field label="Run mode" hint={runMode === 'cloud' ? 'Free plan includes 6 hours a day in the cloud.' : 'Free and unlimited, works while this computer is on.'}>
-        <Segmented
-          label="Run mode"
-          value={runMode}
-          onChange={(next) => setRunMode(next)}
-          options={[
-            { value: 'pc', label: 'Run on my PC' },
-            { value: 'cloud', label: 'Keep online 24/7' }
-          ]}
-        />
-      </Field>
+          <Field label="Bot name" htmlFor="bot-name" hint="Only you see this. Example: “Aternos keeper”." error={touched.name ? errors.name : undefined}>
+            <input
+              id="bot-name"
+              className={inputClass}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, name: true }))}
+              placeholder="Aternos keeper"
+              autoComplete="off"
+              maxLength={40}
+              aria-invalid={Boolean(touched.name && errors.name)}
+              required
+            />
+          </Field>
+        </div>
+      ) : null}
+
+      {/* ── Step 3: hosting ────────────────────────────────────────── */}
+      {showStep(2) ? (
+        <div className="space-y-4">
+          <Field
+            label="Where should it run?"
+            hint={
+              runMode === 'cloud'
+                ? 'Runs on our server, free for 6 hours a day, unlimited with Pro.'
+                : 'Free and unlimited. The bot stays in game while this device is on.'
+            }
+          >
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setRunMode('pc')}
+                aria-pressed={runMode === 'pc'}
+                className={`flex min-h-[56px] w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition ${
+                  runMode === 'pc' ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'
+                }`}
+              >
+                <span
+                  className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
+                    runMode === 'pc' ? 'border-brand bg-brand' : 'border-line-strong'
+                  }`}
+                />
+                <span>
+                  <span className="block text-[13.5px] font-medium text-ink">Run on my PC</span>
+                  <span className="block text-[12px] leading-snug text-muted">Free and unlimited. Stops when the computer sleeps.</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRunMode('cloud')}
+                aria-pressed={runMode === 'cloud'}
+                className={`flex min-h-[56px] w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition ${
+                  runMode === 'cloud' ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'
+                }`}
+              >
+                <span
+                  className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
+                    runMode === 'cloud' ? 'border-brand bg-brand' : 'border-line-strong'
+                  }`}
+                />
+                <span>
+                  <span className="block text-[13.5px] font-medium text-ink">Keep online 24/7</span>
+                  <span className="block text-[12px] leading-snug text-muted">Stays in game when your phone and PC are off.</span>
+                </span>
+              </button>
+            </div>
+          </Field>
+
+          <div className="rounded-lg border border-line bg-surface-2 px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-soft">
+            <p className="font-medium text-ink">Ready when you press {editing ? 'save' : 'add'}</p>
+            <p className="mt-0.5 text-muted">
+              {edition === 'java' ? 'Java' : 'Bedrock'} · {host || 'no address yet'} · plays as {username || 'no username yet'} ·{' '}
+              {runMode === 'cloud' ? '24/7 cloud' : 'on this PC'}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-stop/25 bg-stop-soft px-3 py-2.5 text-[13px] text-stop">
+        <div className="flex items-start gap-2 rounded-lg border border-stop/25 bg-stop-soft px-3 py-2.5 text-[13px] text-stop" role="alert">
           <X size={15} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       ) : null}
 
+      {/* ── Advanced, collapsed ────────────────────────────────────── */}
       <div className="rounded-lg border border-line">
         <button
           type="button"
@@ -388,13 +563,29 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
         ) : null}
       </div>
 
-      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-        <Button type="button" variant="ghost" onClick={onCancel} className="sm:w-auto">
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" loading={submitting}>
-          {bot ? 'Save changes' : 'Add bot'}
-        </Button>
+      <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+        <div>
+          {editing || step === 0 ? (
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" onClick={() => setStep((current) => current - 1)} icon={<ArrowLeft size={15} />}>
+              Back
+            </Button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {!editing && step < STEPS.length - 1 ? (
+            <Button type="button" variant="primary" onClick={goNext} icon={<ArrowRight size={15} />}>
+              Next
+            </Button>
+          ) : (
+            <Button type="submit" variant="primary" loading={submitting}>
+              {editing ? 'Save changes' : 'Add bot'}
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   );

@@ -17,6 +17,7 @@ import {
   Users,
   Utensils
 } from 'lucide-react';
+import { AdSlot } from '../components/AdSlot';
 import { BotForm } from '../components/BotForm';
 import { ChatConsole } from '../components/ChatConsole';
 import { LogDrawer } from '../components/LogDrawer';
@@ -31,6 +32,7 @@ import {
   Toggle,
   inputClass
 } from '../components/ui';
+import { useAuth } from '../state/AuthContext';
 import { useLive } from '../state/LiveContext';
 import { useToast } from '../state/ToastContext';
 import { api, type BotInput } from '../lib/api';
@@ -49,6 +51,7 @@ export function BotConsole() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { subscribe } = useLive();
+  const { user } = useAuth();
   const toast = useToast();
 
   const [bot, setBot] = useState<Bot | null>(null);
@@ -360,6 +363,16 @@ export function BotConsole() {
               toast.push('Chat cleared on this screen. History on the server is unchanged.', 'info');
             }}
           />
+
+          {!user?.isPro ? (
+            <AdSlot
+              variant="inline"
+              title="Sponsor slot"
+              body="Shown below the console on the free plan. Pro removes it everywhere."
+              cta="Go Pro"
+              href="#/hosting"
+            />
+          ) : null}
 
           <Card className="p-3">
             <button

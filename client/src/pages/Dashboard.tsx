@@ -41,8 +41,10 @@ export function Dashboard() {
     void load();
   }, [load]);
 
-  // Live status/chat for every visible bot.
-  const botIds = useMemo(() => bots.map((bot) => bot.id), [bots]);
+  // Live status/chat for every visible bot. Keyed by a stable string so a
+  // status update does not tear down and rebuild the subscription.
+  const botKey = bots.map((bot) => bot.id).join(',');
+  const botIds = useMemo(() => (botKey ? botKey.split(',') : []), [botKey]);
   useEffect(() => {
     if (!botIds.length) return;
     return subscribe(botIds, (event) => {
