@@ -1,5 +1,6 @@
 apply plugin: 'com.android.application'
 apply plugin: 'com.facebook.react'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 /**
  * One app, two runtimes:
@@ -12,7 +13,6 @@ apply plugin: 'com.facebook.react'
  */
 
 react {
-  entryFile = file('../../index.js')
   root = file('../..')
   reactNativeDir = file('../../node_modules/react-native')
 }
@@ -76,6 +76,15 @@ android {
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
+  }
+
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+
+  buildFeatures {
+    // The app reads BuildConfig.DEBUG and the architecture flags.
+    buildConfig = true
   }
 
   sourceSets {

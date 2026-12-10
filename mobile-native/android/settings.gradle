@@ -1,9 +1,22 @@
+// React Native 0.76 ships its Gradle plugin inside the npm package and wires it
+// up as an included build. It is not on Maven, so resolving
+// `com.facebook.react:react-native-gradle-plugin` from a repository fails;
+// `includeBuild` makes that coordinate resolve to the local plugin instead.
 pluginManagement {
+  includeBuild('../node_modules/@react-native/gradle-plugin')
   repositories {
-    gradlePluginPortal()
     google()
     mavenCentral()
+    gradlePluginPortal()
   }
+}
+
+plugins { id('com.facebook.react.settings') }
+
+// Autolinking finds the native modules from package.json and react-native.config.js.
+// nodejs-mobile-react-native is the one this app depends on.
+extensions.configure(com.facebook.react.ReactSettingsExtension) { extension ->
+  extension.autolinkLibrariesFromCommand()
 }
 
 dependencyResolutionManagement {
@@ -14,9 +27,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'AFKStudio'
-
-// The engine is a standalone Node project, not an npm workspace: it is copied
-// into the APK as assets, never linked into the React Native bundle.
 include ':app'
-include ':nodejs-mobile-react-native'
-project(':nodejs-mobile-react-native').projectDir = new File(rootProject.projectDir, '../node_modules/nodejs-mobile-react-native/android')
