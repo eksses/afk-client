@@ -15,6 +15,10 @@
  *      retries; if it cannot be had, the build stops immediately with a message
  *      that says so instead of a mystery.
  *
+ * Size is the other half. Left alone the binary was 558 MB, all but 60 of it
+ * minecraft-data; slimSidecar() prunes that to what a bot reads, and pkg then
+ * compresses the result.
+ *
  * Usage:
  *   node desktop/sidecar.mjs --target aarch64-apple-darwin --out binaries/afk-server-…
  *   node desktop/sidecar.mjs --target <triple> --dry-run   # mapping only, no network
@@ -22,6 +26,7 @@
  * The output path is what Tauri expects: `<name>-<target-triple>[.exe]`.
  */
 import { execFileSync } from 'node:child_process';
+import { slimData } from './slim-sidecar.mjs';
 import { createWriteStream } from 'node:fs';
 import { chmod, mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -161,6 +166,11 @@ async function pack() {
     [
       '--yes', '@yao-pkg/pkg', 'server/dist/index.js',
       '--targets', pkgTarget,
+      // Brotli on the payload and `--public` on the top-level project: the
+      // first roughly halves what is embedded, the second stops pkg from trying
+      // to compile the whole app into V8 bytecode for no size benefit.
+      '--compress', 'Brotli',
+      '--public',
       '--output', out
     ],
     { stdio: 'inherit', shell, env: { ...process.env, PKG_CACHE_PATH: cache } }
@@ -183,6 +193,9 @@ if (args.includes('--dry-run')) {
 
 try {
   buildServer();
+  // Before packaging, not after: pkg embeds whatever is in node_modules at the
+  // moment it runs, and minecraft-data is 89% waste.
+  await slimData();
   await fetchBase();
   await pack();
   const bytes = await size(out);

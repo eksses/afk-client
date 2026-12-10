@@ -29,6 +29,11 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const root = process.argv[2] ?? path.resolve('app/src/main/assets/nodejs-project');
+// Where the untouched copy lives, for the repair loop below.
+//
+// Android: the engine's own node_modules. Desktop: a backup taken before the
+// first prune, passed in by desktop/slim-sidecar.mjs. AFK_DATA_SOURCE names the
+// directory that contains minecraft-data, so both callers use the same option.
 const engineDir = path.resolve(root, '..', '..', '..', '..', 'engine');
 
 /**
@@ -103,6 +108,15 @@ async function sizeOf(dir) {
 /** Directories mineflayer resolves by name at runtime: keep every one. */
 const KEEP_PC_DIRS = new Set(['common', 'latest']);
 
+/**
+ * Bedrock keeps the same shape as Java, only larger: 58 versions, ~400 MB.
+ *
+ * A Bedrock server is a cloud session started from the phone, and it always
+ * speaks the current protocol, so the newest two are all that can be reached.
+ * The repair loop covers the tables those two borrow from elsewhere.
+ */
+const BEDROCK_KEEP = 2;
+
 /** Which version folders survive: newest two, one pin, plus everything borrowed. */
 async function pruneVersions(dataRoot) {
   const pathsFile = path.join(dataRoot, 'dataPaths.json');
@@ -128,7 +142,15 @@ async function pruneVersions(dataRoot) {
     }
   }
 
+  // A Bedrock version can borrow from the Java tree (effects come from pc/1.17),
+  // so once Bedrock is pruned its references have to be kept here as well.
   const pcDir = path.join(dataRoot, 'pc');
+  for (const version of Object.keys(paths.bedrock ?? {}).slice(-BEDROCK_KEEP)) {
+    for (const folder of Object.values(paths.bedrock?.[version] ?? {})) {
+      const name = String(folder);
+      if (name.startsWith('pc/')) folders.add(name.replace(/^pc\//, ''));
+    }
+  }
   const removed = [];
   for (const entry of await readdir(pcDir)) {
     if (folders.has(entry)) continue;
@@ -144,6 +166,35 @@ async function pruneVersions(dataRoot) {
     keptPaths[version] = table;
   }
   paths.pc = keptPaths;
+
+  // Bedrock: newest two only. Its folder names are not comparable as strings
+  // ('1.21.9' sorts above '1.21.111'), but dataPaths lists them in release
+  // order, so the tail is what is current.
+  const bedrockDir = path.join(dataRoot, 'bedrock');
+  if (existsSync(bedrockDir)) {
+    const bVersions = Object.keys(paths.bedrock ?? {});
+    const bWanted = bVersions.slice(-BEDROCK_KEEP);
+    const bKeep = new Set([...bWanted, 'common', 'latest']);
+    // Like Java, a version borrows tables from older folders (biomes from
+    // 1.21.60 for 1.26.60, for instance). Those have to survive, or the newest
+    // version cannot be constructed at all.
+    for (const version of bWanted) {
+      for (const folder of Object.values(paths.bedrock?.[version] ?? {})) {
+        bKeep.add(String(folder).replace(/^bedrock\//, ''));
+      }
+    }
+    for (const entry of await readdir(bedrockDir)) {
+      if (bKeep.has(entry)) continue;
+      await rm(path.join(bedrockDir, entry), { recursive: true, force: true });
+      removed.push(`bedrock/${entry}`);
+    }
+    const keptBedrock = {};
+    for (const [version, table] of Object.entries(paths.bedrock ?? {})) {
+      if (bKeep.has(version)) keptBedrock[version] = table;
+    }
+    paths.bedrock = keptBedrock;
+  }
+
   await writeFile(pathsFile, JSON.stringify(paths), 'utf8');
 
   return { removed, versions: [...wanted] };
@@ -192,6 +243,12 @@ function verify(projectDir, versions) {
       if (!data || !data.blocks || !data.items) throw new Error('missing data for ' + v);
       if (Object.keys(data.blocks).length < 500) throw new Error('implausibly few blocks for ' + v);
     }
+    // Bedrock too: its newest versions borrow tables from much older folders and,
+    // via effects, from the Java tree. Constructing them proves the borrows landed.
+    for (const bedrock of ${JSON.stringify(process.env.AFK_VERIFY_BEDROCK ?? '')}.split(',').filter(Boolean)) {
+      const data = minecraftData('bedrock_' + bedrock);
+      if (!data || !data.blocks) throw new Error('missing bedrock data for ' + bedrock);
+    }
     console.log('ok');
   `;
   try {
@@ -232,7 +289,7 @@ async function main() {
   // Repair loop: one restore per pass, a handful of passes at most, then give up
   // loudly rather than ship a tree that crashes on the first login.
   let restored = 0;
-  for (let pass = 0; pass < 24; pass += 1) {
+  for (let pass = 0; pass < 40; pass += 1) {
     const result = verify(root, versions);
     if (result.ok) break;
     if (!result.missing) {
