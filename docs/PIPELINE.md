@@ -11,7 +11,8 @@ started from the commit they are running.**
 | [`Self-hosted install`](../.github/workflows/self-host.yml) | `main` touching `install.sh`, server or client | nothing | ~8 min |
 | [`Release`](../.github/workflows/release.yml) | `v*` tags, PRs touching `mobile-native/` | the GitHub release | ~25 min |
 
-`Desktop installers` exists and is gated off; see [DESKTOP_RELEASES](#the-desktop-switch).
+`Desktop installers` rebuilds the desktop app on `main` only; the installers that
+ship come from `Release`. See [DESKTOP_RELEASES](#the-desktop-switch).
 
 ---
 
@@ -76,14 +77,25 @@ in the history is not a warning.
 
 ## The desktop switch
 
-The Tauri matrix is off. It was twenty minutes per tag across three platforms and
-the only thing that ever failed.
+The Tauri matrix is **on**. It costs about twenty minutes per tag across three
+platforms, and the installers are part of the product.
 
-To bring it back: **Settings → Secrets and variables → Actions → Variables**, add
-`DESKTOP_RELEASES` with the value `true`. No code change. It is a repository
-variable rather than an environment variable because `env` is not one of the
-contexts a job-level `if:` can read — using it there makes the whole workflow
-invalid, which is exactly what happened the first time.
+It used to be off unless a repository variable said otherwise. That default was
+wrong: `v1.1.0` went out with three APKs and a server tarball and no `.dmg`, no
+`.deb`, no `.AppImage` and no `.msi`, and nothing anywhere said so. An incomplete
+release is loud — someone downloads it and asks. A missing one is quiet.
+
+So: **unset means on**. To leave desktop out of a release, set the repository
+variable `DESKTOP_RELEASES` to the string `false` under **Settings → Secrets and
+variables → Actions → Variables**. No code change. It is a repository variable
+rather than an environment variable because `env` is not one of the contexts a
+job-level `if:` can read — using it there makes the whole workflow invalid, which
+is exactly what happened the first time.
+
+The macOS runner is capacity-limited: `Build for macOS (macos-latest)` can sit in
+the queue for half an hour or be cancelled outright with *"The job was not
+acquired by Runner"*. That is GitHub's pool, not this repo. Re-run the job; the
+installers that already built are kept.
 
 ## Running any of it by hand
 

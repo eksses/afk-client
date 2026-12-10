@@ -375,10 +375,10 @@ The desktop app runs on Windows, macOS and Linux, keeps bots alive after you clo
 the window, and bundles Node, the API and the bot engine so nothing else needs
 installing. A tray icon, auto-start, and one binary.
 
-It is **temporarily out of the release pipeline** while the Android and web
-versions get the attention — the Tauri matrix was adding twenty minutes to every
-tag. The source is untouched. Set the repository variable `DESKTOP_RELEASES` to
-`true` and the three installers ship with the next tag again.
+Every tag builds all three platforms, so each release carries a `.msi`, a `.dmg`,
+a `.deb` and an `.AppImage` alongside the APKs. If you would rather a tag skipped
+them — they add about twenty minutes — set the repository variable
+`DESKTOP_RELEASES` to `false`.
 [What the `.exe` and `.msi` actually are](docs/ARTIFACTS.md).
 
 ```bash
@@ -436,8 +436,8 @@ node mobile-native/scripts/check-resources.mjs   # duplicate strings, bad XML
 ```
 
 CI runs all of these on every push and pull request. A tag publishes the APK, the
-web bundle, a multi-architecture container image and, when `DESKTOP_RELEASES` is
-on, the desktop installers. [docs/PIPELINE.md](docs/PIPELINE.md) has the whole
+web bundle, a multi-architecture container image and the desktop installers, and
+attaches `SHA256SUMS` so a download can be checked. [docs/PIPELINE.md](docs/PIPELINE.md) has the whole
 map: what runs when, what each job publishes, and why the security checks do not
 block a release.
 
