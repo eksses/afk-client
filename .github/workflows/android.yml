@@ -144,9 +144,10 @@ jobs:
           fi
 
           set +e
-          # The bundle is already in assets from the previous step.
-          ./gradlew assembleRelease --no-daemon --console=plain \
-            -x createBundleReleaseJsAndAssets > /tmp/gradle.log 2>&1
+          # Gradle runs its own bundle task too; excluding it breaks the release
+          # resource merging, which reads the bundle task's outputs. The earlier
+          # standalone step exists so a JS error is readable, not to skip it.
+          ./gradlew assembleRelease --no-daemon --console=plain > /tmp/gradle.log 2>&1
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
             # Logs are a separate download that some networks cannot reach; the
