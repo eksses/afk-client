@@ -148,7 +148,9 @@ jobs:
               {
                 echo 'Gradle failed on '"\`$GITHUB_SHA\`"'. The relevant part:'
                 echo '```text'
-                sed -n '/What went wrong/,$p' /tmp/gradle.log | head -60
+                # Include the lines before the failure heading: when a task's
+                # child process fails, its own output sits above "What went wrong".
+                tail -130 /tmp/gradle.log
                 echo '```'
               } > /tmp/comment.md
               GH_TOKEN="${GITHUB_TOKEN}" gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/comment.md || true
