@@ -45,15 +45,22 @@ const errors = lines.filter((line) =>
   /^(e: |error:|FAILURE: Build failed|> Task .* FAILED|Caused by:|\* What went wrong:)/.test(line.trim())
 );
 
-const tail = lines.slice(-120).join('\n');
+// Always include the tail: a task name says nothing about why it failed.
+const tail = lines.slice(-80).join('\n');
 const body = [
   `### ${label} failed`,
   '',
   errors.length > 0
     ? ['The first error is usually the only real one:', '', '```', ...[...new Set(errors)].slice(0, 25), '```'].join('\n')
-    : 'No recognised error lines. Last 120 lines:',
+    : 'No recognised error lines above; the end of the log is below.',
   '',
-  errors.length > 0 ? '' : '```\n' + tail + '\n```',
+  '<details><summary>End of the build log</summary>',
+  '',
+  '```',
+  tail,
+  '```',
+  '',
+  '</details>',
   '',
   `<sub>run ${process.env.GITHUB_RUN_ID ?? ''}</sub>`,
 ].join('\n');
