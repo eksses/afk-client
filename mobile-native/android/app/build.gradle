@@ -13,10 +13,9 @@ apply plugin: 'org.jetbrains.kotlin.android'
  */
 
 react {
-  // Finds every package with native code, including nodejs-mobile.
+  // Finds every package with native code, including nodejs-mobile. Paths are the
+  // defaults for a project whose android/ folder sits one level below package.json.
   autolinkLibrariesWithApp()
-  root = file('../..')
-  reactNativeDir = file('../../node_modules/react-native')
 }
 
 android {
