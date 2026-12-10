@@ -437,7 +437,8 @@ docs/           Artifacts, architecture, self-hosting, deployment, plugins
 ```
 
 More detail: [every download explained](docs/ARTIFACTS.md) ·
-[the phone app](docs/PHONE-GUIDE.md) · [architecture](docs/ARCHITECTURE.md).
+[the phone app](docs/PHONE-GUIDE.md) · [why the app looks like this](docs/DESIGN.md) ·
+[architecture](docs/ARCHITECTURE.md).
 
 <details>
 <summary><b>A few things worth knowing</b></summary>
