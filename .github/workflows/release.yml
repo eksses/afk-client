@@ -12,11 +12,11 @@ name: Release
 # Pull requests run this too, but only the APK and the web build: enough to catch
 # a broken screen without spending 15 minutes per platform on Rust.
 #
-# TEMPORARY: the Tauri desktop matrix (Linux/Windows/macOS installers) is turned
-# off. Three Rust builds plus a per-platform pkg sidecar added ~20 minutes to
-# every tag and were the only thing that ever failed. The desktop source is
-# untouched and `desktop.yml` still exists; set the repository variable
-# DESKTOP_RELEASES=true to bring it back. Mobile + web ship from here meanwhile.
+# The desktop matrix (Linux/Windows/macOS installers) runs on. It costs ~20
+# minutes per tag and carries a per-platform pkg sidecar, which is why it was
+# once gated off — but a release page missing half its downloads is not a saving.
+# Set the repository variable DESKTOP_RELEASES=false to leave it out; unset means
+# on. See the note beside `env` below.
 
 on:
   push:
@@ -45,9 +45,14 @@ env:
   JAVA_VERSION: '17'
   # The desktop switch is a repository variable, not an env var: `env` is not one
   # of the contexts a job-level `if:` can read, and using it there makes the whole
-  # workflow invalid. Settings -> Secrets and variables -> Actions -> Variables,
-  # name DESKTOP_RELEASES, value true, brings the three desktop jobs back. Unset
-  # means off.
+  # workflow invalid.
+  #
+  # Unset means ON. It was the other way round, and the result was a 1.1.0 release
+  # page with no installers on it that nobody noticed until they read the asset
+  # list. A switch whose default silently drops half the product is the wrong way
+  # round: an incomplete release is loud, a missing one is quiet. To stop building
+  # desktop, set DESKTOP_RELEASES to the string `false`; anything else, including
+  # an empty variable, leaves it on.
 
 concurrency:
   group: release-${{ github.ref }}
@@ -317,7 +322,7 @@ jobs:
     # Three Rust builds plus three pkg sidecars cost ~20 minutes per tag and were
     # the only thing that ever failed. Off unless the repository variable says
     # otherwise; see the note in `env` above.
-    if: github.event_name != 'pull_request' && vars.DESKTOP_RELEASES == 'true'
+    if: github.event_name != 'pull_request' && vars.DESKTOP_RELEASES != 'false'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -465,7 +470,7 @@ jobs:
   sidecar:
     name: Desktop sidecar
     needs: verify
-    if: github.event_name == 'pull_request' && vars.DESKTOP_RELEASES == 'true'
+    if: github.event_name == 'pull_request' && vars.DESKTOP_RELEASES != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
