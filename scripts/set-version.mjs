@@ -42,11 +42,16 @@ for (const file of files) {
 
 // Tauri reads its own version from the manifest, and that is what the installer
 // and the About window show.
+//
+// Rewritten by hand rather than by parse-and-dump: the bundle arrays are written
+// one value per line on purpose, and JSON.stringify would explode them into a
+// diff that buries the one line that changed. A version bump should read as a
+// version bump.
 const confPath = path.resolve('desktop/src-tauri/tauri.conf.json');
-const conf = JSON.parse(await readFile(confPath, 'utf8'));
-if (conf.version !== version) {
-  conf.version = version;
-  await writeFile(confPath, `${JSON.stringify(conf, null, 2)}\n`, 'utf8');
+const confText = await readFile(confPath, 'utf8');
+const confNext = confText.replace(/("version":\s*")[^"]*(")/, `$1${version}$2`);
+if (confNext !== confText) {
+  await writeFile(confPath, confNext, 'utf8');
   console.log(`  desktop/src-tauri/tauri.conf.json → ${version}`);
 }
 

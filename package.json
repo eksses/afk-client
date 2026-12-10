@@ -1,6 +1,6 @@
 {
   "name": "afk-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Hybrid Minecraft AFK console - run bots on your PC or keep them online 24/7",
   "engines": {

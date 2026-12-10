@@ -1,6 +1,6 @@
 {
   "name": "afk-studio-android",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Native Android app (Kotlin + XML) that hosts Minecraft bots on the phone itself",
   "scripts": {
