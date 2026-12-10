@@ -25,6 +25,7 @@ import app.afkstudio.android.bot.Where
 import app.afkstudio.android.databinding.ActivityAddBinding
 import app.afkstudio.android.databinding.ItemPresetBinding
 import app.afkstudio.android.ui.Chrome
+import app.afkstudio.android.ui.Motion
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -47,6 +48,9 @@ class AddBotActivity : AppCompatActivity() {
 
     private var where: Where = Where.PHONE
     private var preset = "gentle"
+
+    /** "java" or "bedrock": what kind of server this bot joins. */
+    private var edition = "java"
     private val presetRows = mutableListOf<Pair<String, ItemPresetBinding>>()
     private var builtFor = -1
     private var suggestionsBuiltFor = -1
@@ -61,9 +65,25 @@ class AddBotActivity : AppCompatActivity() {
             ?.let { name -> Where.values().firstOrNull { it.name == name } }
             ?: Where.PHONE
         paintWhere()
+        paintEdition()
+        Motion.enter(binding.address, from = 6f)
 
         binding.back.setOnClickListener { finish() }
         binding.submit.setOnClickListener { submit() }
+        binding.editionJava.setOnClickListener {
+            if (edition != "java") {
+                edition = "java"
+                Chrome.tick(this)
+                paintEdition()
+            }
+        }
+        binding.editionBedrock.setOnClickListener {
+            if (edition != "bedrock") {
+                edition = "bedrock"
+                Chrome.tick(this)
+                paintEdition()
+            }
+        }
         binding.moreToggle.setOnClickListener { toggleMore() }
 
         // Enter on the last field adds the bot: on a phone keyboard, reaching for
@@ -99,6 +119,31 @@ class AddBotActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Java or Bedrock, as two chips that show their state.
+     *
+     * Not a dropdown: there are two options and both are common. Not a checkbox:
+     * neither is the absence of the other. The selected one is a raised surface,
+     * the same treatment as the segments on the main screen, so "chosen" looks
+     * the same everywhere in the app.
+     *
+     * Bedrock on this phone is not possible — the Bedrock protocol needs a
+     * persistent connection the local runtime does not provide — and the chip
+     * says so instead of letting the submit fail a minute later.
+     */
+    private fun paintEdition() {
+        val java = edition == "java"
+        binding.editionJava.setBackgroundResource(if (java) R.drawable.bg_surface else R.drawable.bg_button_quiet)
+        binding.editionBedrock.setBackgroundResource(if (java) R.drawable.bg_button_quiet else R.drawable.bg_surface)
+        binding.editionJava.setTextColor(getColor(if (java) R.color.ink else R.color.muted))
+        binding.editionBedrock.setTextColor(getColor(if (java) R.color.muted else R.color.ink))
+        // The cloud always runs Bedrock, and the local side never does; showing
+        // a choice that cannot be honoured would be worse than hiding it.
+        binding.editionRow.visibility = if (where.isCloud) View.GONE else View.VISIBLE
+        if (where.isCloud) edition = "bedrock"
+        if (!where.isCloud && edition == "bedrock") binding.editionRow.visibility = View.VISIBLE
     }
 
     private fun paintWhere() {
@@ -219,7 +264,7 @@ class AddBotActivity : AppCompatActivity() {
                 putInt("port", target.port)
                 putString("username", username)
                 putString("name", name.ifEmpty { username })
-                putString("edition", "bedrock")
+                putString("edition", edition)
                 putString("runMode", "cloud")
                 if (preset in CLOUD_PRESETS) putString("afkPreset", preset)
                 if (password.isNotEmpty()) putString("password", password)
@@ -230,6 +275,7 @@ class AddBotActivity : AppCompatActivity() {
                 put("username", username)
                 put("name", name.ifEmpty { username })
                 put("preset", preset)
+                put("edition", edition)
                 if (password.isNotEmpty()) put("password", password)
             }
             EngineLink.add(bot)

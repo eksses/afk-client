@@ -195,4 +195,11 @@
   <string name="config_checked">Read from the repository just now.</string>
   <string name="config_failed">Could not reach the repository. Keeping the last copy.</string>
   <string name="config_revision">Revision %1$d · %2$s</string>
+  <!-- Java or Bedrock -->
+  <string name="edition">Game edition</string>
+  <string name="edition_java">Java</string>
+  <string name="edition_bedrock">Bedrock</string>
+  <string name="edition_java_hint">PC, Mac, Linux. A port like :25565 or none at all.</string>
+  <string name="edition_bedrock_hint">Phone, console, Windows. Usually port 19132.</string>
+  <string name="bedrock_needs_server">Bedrock bots run on a server, not on this phone.</string>
 </resources>

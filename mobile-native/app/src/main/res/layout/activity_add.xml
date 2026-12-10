@@ -104,6 +104,48 @@
           android:orientation="horizontal" />
       </HorizontalScrollView>
 
+      <!-- 1b. Java or Bedrock. Two chips, because getting this wrong is the
+           difference between "it connects" and "nothing happens for a minute"
+           and the address alone does not say which one it is. Hidden on a
+           cloud segment, where Bedrock is the only thing the server runs. -->
+      <LinearLayout
+        android:id="@+id/editionRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+          style="@style/Text.Section"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_4"
+          android:text="@string/edition" />
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_2"
+          android:orientation="horizontal">
+
+          <TextView
+            android:id="@+id/editionJava"
+            style="@style/Button.Quiet"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="@string/edition_java" />
+
+          <TextView
+            android:id="@+id/editionBedrock"
+            style="@style/Button.Quiet"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="@dimen/space_2"
+            android:layout_weight="1"
+            android:text="@string/edition_bedrock" />
+        </LinearLayout>
+      </LinearLayout>
+
       <!-- 2. The name it logs in with. -->
       <TextView
         style="@style/Text.Section"
