@@ -225,6 +225,7 @@
   <string name="account_note">Passwords are never stored on this phone. Only the session is, so signing in again on the next phone needs the password again.</string>
   <string name="sign_out_note">Signing out stops this phone from reaching the server. Bots keep running there.</string>
   <string name="creating">Creating…</string>
+  <string name="signing_in">Signing in…</string>
   <!-- Account validation: the same words the server uses. -->
   <string name="err_email_empty">Enter your email or username.</string>
   <string name="err_password_empty">Enter your password.</string>
