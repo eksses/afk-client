@@ -430,6 +430,13 @@ jobs:
       - name: Write the notes
         run: node scripts/release-notes.mjs "${{ steps.version.outputs.name }}" > notes.md
 
+      # The sidecar is bundled inside the desktop app; the copy at the top level
+      # is Tauri's build output, not something to download. Shipping it invites
+      # people to run a server binary by double-clicking, which does nothing they
+      # want. The Windows app installer already contains it.
+      - name: Drop the unpackaged sidecars
+        run: rm -f artifacts/afk-server-* artifacts/*sidecar*
+
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
