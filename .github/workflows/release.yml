@@ -284,8 +284,11 @@ jobs:
       - name: Install Node dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
 
-      # Same tag as the APK, so both apps report one version.
+      # Same tag as the APK, so both apps report one version. `shell: bash` is
+      # not optional: the default shell on a Windows runner is PowerShell, where
+      # `${TAG#v}` is a syntax error and the job dies before it builds anything.
       - name: Stamp the version
+        shell: bash
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           if [ -z "$TAG" ] || [ "${TAG#v}" = "$TAG" ]; then
@@ -295,6 +298,7 @@ jobs:
           fi
 
       - name: Generate app icons
+        shell: bash
         run: node desktop/make-icons.mjs
 
       - uses: actions/cache@v4
@@ -302,6 +306,9 @@ jobs:
           path: .pkg-cache
           key: pkg-${{ runner.os }}-node22
 
+      # pkg downloads its prebuilt Node base binary from a mirror that is
+      # occasionally slow or rate-limited; a release must not die on that. Three
+      # attempts, backing off, and the log is kept so a failure is explainable.
       - name: Bundle the server sidecar
         shell: bash
         run: |
@@ -309,15 +316,32 @@ jobs:
           npm --workspace server run build 2>&1 | tail -20
           EXT=""
           if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
-          npx --yes @yao-pkg/pkg server/dist/index.js \
-            --targets node22-${{ matrix.target }} \
-            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}" 2>&1 | tee /tmp/pkg.log | tail -30
+          OUT="desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}"
+          # RUNNER_TEMP, not /tmp: on Windows /tmp is not a path git-bash maps.
+          LOG="${RUNNER_TEMP}/pkg.log"
+          mkdir -p desktop/src-tauri/binaries
+          for attempt in 1 2 3; do
+            echo "::group::pkg attempt $attempt"
+            npx --yes @yao-pkg/pkg server/dist/index.js \
+              --targets node22-${{ matrix.target }} \
+              --output "$OUT" 2>&1 | tee "$LOG" | tail -20
+            echo "::endgroup::"
+            if [ -s "$OUT" ]; then
+              ls -lh "$OUT"
+              exit 0
+            fi
+            echo "No binary yet; waiting $((attempt * 15))s before retrying."
+            sleep $((attempt * 15))
+          done
+          echo "pkg produced nothing after 3 attempts."
+          exit 1
         env:
           PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
 
       - name: Report the failure
         if: failure()
-        run: node scripts/ci-report.mjs /tmp/pkg.log "Desktop build (${{ matrix.label }})"
+        shell: bash
+        run: node scripts/ci-report.mjs "${RUNNER_TEMP}/pkg.log" "Desktop build (${{ matrix.label }})"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -373,15 +397,26 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm install --ignore-scripts --no-audit --no-fund
+      # Identical to the release matrix, retries included: a flaky mirror that
+      # the release tolerates must not fail the check that guards it, and a
+      # genuine break must fail here before a tag is ever pushed.
       - name: Package the server into one binary
         run: |
           set -o pipefail
           npm --workspace server run build 2>&1 | tail -10
-          npx --yes @yao-pkg/pkg server/dist/index.js \
-            --targets node22-linux-x64 \
-            --output /tmp/afk-server 2>&1 | tee /tmp/pkg.log | tail -25
-          test -s /tmp/afk-server || { echo "the sidecar binary was not produced"; exit 1; }
-          ls -lh /tmp/afk-server
+          for attempt in 1 2 3; do
+            npx --yes @yao-pkg/pkg server/dist/index.js \
+              --targets node22-linux-x64 \
+              --output /tmp/afk-server 2>&1 | tee /tmp/pkg.log | tail -25
+            if [ -s /tmp/afk-server ]; then
+              ls -lh /tmp/afk-server
+              exit 0
+            fi
+            echo "pkg produced nothing (attempt $attempt); retrying."
+            sleep $((attempt * 15))
+          done
+          echo "the sidecar binary was not produced"
+          exit 1
       - name: Report the failure
         if: failure()
         run: node scripts/ci-report.mjs /tmp/pkg.log "Desktop sidecar"
