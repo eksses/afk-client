@@ -19,7 +19,7 @@ buildscript {
     // React Native's own template puts it on the buildscript classpath; without
     // this line the rootproject plugin below is not resolvable. It is a build
     // dependency, so using the version string here does not affect the app.
-    classpath('com.facebook.react:react-native-gradle-plugin')
+    classpath('com.facebook.react:react-native-gradle-plugin:0.76.5')
   }
 }
 

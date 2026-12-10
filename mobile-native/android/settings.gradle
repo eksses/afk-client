@@ -1,7 +1,7 @@
 // React Native 0.76 ships its Gradle plugin inside the npm package and wires it
-// up as an included build. It is not on Maven, so resolving
-// `com.facebook.react:react-native-gradle-plugin` from a repository fails;
-// `includeBuild` makes that coordinate resolve to the local plugin instead.
+// up as an included build. It is not on Maven, so `includeBuild` is what makes
+// the `com.facebook.react:...` coordinate in the root buildscript resolve to the
+// local copy. Autolinking itself happens in the app's `react { }` block.
 pluginManagement {
   includeBuild('../node_modules/@react-native/gradle-plugin')
   repositories {
@@ -9,14 +9,6 @@ pluginManagement {
     mavenCentral()
     gradlePluginPortal()
   }
-}
-
-plugins { id('com.facebook.react.settings') }
-
-// Autolinking finds the native modules from package.json and react-native.config.js.
-// nodejs-mobile-react-native is the one this app depends on.
-extensions.configure(com.facebook.react.ReactSettingsExtension) { extension ->
-  extension.autolinkLibrariesFromCommand()
 }
 
 dependencyResolutionManagement {
