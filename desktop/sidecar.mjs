@@ -136,9 +136,16 @@ async function fetchBase() {
   );
 }
 
+/**
+ * npm and npx are batch files on Windows, and execFile cannot launch a batch
+ * file without going through the shell. This is the whole reason the Windows
+ * job failed while Linux and macOS passed.
+ */
+const shell = process.platform === 'win32';
+
 /** Compile the server, if it has not been built already. */
 function buildServer() {
-  execFileSync('npm', ['--workspace', 'server', 'run', 'build'], { stdio: 'inherit' });
+  execFileSync('npm', ['--workspace', 'server', 'run', 'build'], { stdio: 'inherit', shell });
 }
 
 /**
@@ -150,13 +157,13 @@ function buildServer() {
 async function pack() {
   await mkdir(path.dirname(out), { recursive: true });
   execFileSync(
-    process.platform === 'win32' ? 'npx.cmd' : 'npx',
+    'npx',
     [
       '--yes', '@yao-pkg/pkg', 'server/dist/index.js',
       '--targets', pkgTarget,
       '--output', out
     ],
-    { stdio: 'inherit', env: { ...process.env, PKG_CACHE_PATH: cache } }
+    { stdio: 'inherit', shell, env: { ...process.env, PKG_CACHE_PATH: cache } }
   );
 }
 
