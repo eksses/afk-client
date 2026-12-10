@@ -24,18 +24,33 @@ function readJson(path) {
 }
 
 const event = readJson(process.env.GITHUB_EVENT_PATH ?? '');
-const prNumber = event?.pull_request?.number ?? event?.issue?.number;
-if (!token || !repo || !prNumber) {
-  console.log('Nothing to report to: no pull request in this run.');
+// A pull request, or the branch's open pull request when this is a tag push —
+// a broken release build is worth a comment either way.
+let prNumber = event?.pull_request?.number ?? event?.issue?.number;
+if (!token || !repo) {
+  console.log('No token or repository; nothing to report to.');
+  process.exit(0);
+}
+if (!prNumber) {
+  const branch = (event?.ref ?? '').replace('refs/heads/', '');
+  const found = await fetch(
+    `https://api.github.com/repos/${repo}/pulls?state=open&head=${encodeURIComponent(repo.split('/')[0])}:${encodeURIComponent(branch)}`,
+    { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' } }
+  )
+    .then((r) => (r.ok ? r.json() : []))
+    .catch(() => []);
+  prNumber = Array.isArray(found) && found.length > 0 ? found[0].number : null;
+}
+if (!prNumber) {
+  console.log('No open pull request for this ref.');
   process.exit(0);
 }
 
 let log = '';
 try {
-  log = readFileSync(logPath, 'utf8');
+  log = logPath ? readFileSync(logPath, 'utf8') : '';
 } catch {
-  console.log(`No log at ${logPath}.`);
-  process.exit(0);
+  log = '';
 }
 
 const lines = log.split('\n');
@@ -57,7 +72,7 @@ const body = [
   '<details><summary>End of the build log</summary>',
   '',
   '```',
-  tail,
+  tail || 'The step failed before it printed anything. Open the run log for the full output.',
   '```',
   '',
   '</details>',

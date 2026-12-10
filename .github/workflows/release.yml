@@ -305,14 +305,21 @@ jobs:
       - name: Bundle the server sidecar
         shell: bash
         run: |
-          npm --workspace server run build
+          set -o pipefail
+          npm --workspace server run build 2>&1 | tail -20
           EXT=""
           if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
           npx --yes @yao-pkg/pkg server/dist/index.js \
             --targets node22-${{ matrix.target }} \
-            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}"
+            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}" 2>&1 | tail -30
         env:
           PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
+
+      - name: Report the failure
+        if: failure()
+        run: node scripts/ci-report.mjs "" "Desktop build (${{ matrix.label }})"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build the app
         run: npm run build --workspace desktop
