@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AFK Studio",
+  "version": "1.0.0",
+  "identifier": "app.afkstudio.desktop",
+  "build": {
+    "beforeDevCommand": "npm --workspace client run dev",
+    "beforeBuildCommand": "npm --workspace client run build",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../../client/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "AFK Studio",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 380,
+        "minHeight": 560,
+        "center": true,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false
+      }
+    ],
+    "trayIcon": {
+      "id": "main",
+      "iconPath": "icons/32x32.png",
+      "iconAsTemplate": true,
+      "tooltip": "AFK Studio"
+    },
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' http://localhost:4000 ws://localhost:4000 https: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "dmg", "deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "shortDescription": "Keep Minecraft servers awake and read chat anywhere",
+    "longDescription": "AFK Studio runs Minecraft bots on your computer or in the cloud, keeps SMP and Aternos servers alive, and streams in-game chat to your phone, browser or desktop.",
+    "category": "Utility",
+    "copyright": "AFK Studio",
+    "externalBin": ["binaries/afk-server"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      }
+    }
+  },
+  "plugins": {
+    "autostart": {},
+    "notification": {},
+    "shell": {
+      "open": true
+    }
+  }
+}

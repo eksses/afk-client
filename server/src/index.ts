@@ -1,0 +1,87 @@
+import { serve } from '@hono/node-server';
+import type { Server } from 'node:http';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+import { config } from './config.js';
+import { initDatabase } from './db/index.js';
+import { BotManager } from './engine/BotManager.js';
+import { setServices, getServices } from './http/context.js';
+import { authRoutes } from './http/routes/auth.js';
+import { botRoutes } from './http/routes/bots.js';
+import { billingRoutes } from './http/routes/billing.js';
+import { miscRoutes } from './http/routes/misc.js';
+import { attachLiveSocket } from './ws/liveSocket.js';
+import { startUsageMeter } from './services/usageMeter.js';
+
+async function main(): Promise<void> {
+  const db = await initDatabase();
+  const manager = new BotManager();
+
+  setServices({ db, manager, startTime: Date.now() });
+
+  const app = new Hono();
+
+  app.use('*', logger());
+  app.use(
+    '*',
+    cors({
+      origin: (origin) => {
+        if (!origin) return '*';
+        if (!config.publicOrigin) return origin;
+        return origin === config.publicOrigin ? origin : config.publicOrigin;
+      },
+      credentials: true,
+      allowHeaders: ['content-type', 'authorization'],
+      allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']
+    })
+  );
+
+  app.get('/', (c) =>
+    c.json({
+      name: 'AFK Studio API',
+      version: '1.0.0',
+      mode: db.store.info.mode,
+      docs: 'GET /api/status'
+    })
+  );
+
+  app.route('/api/auth', authRoutes);
+  app.route('/api/bots', botRoutes);
+  app.route('/api/billing', billingRoutes);
+  app.route('/api', miscRoutes);
+
+  app.notFound((c) => c.json({ error: 'Not found.' }, 404));
+  app.onError((error, c) => {
+    console.error('[api]', error);
+    return c.json({ error: 'Something went wrong on the server. Please try again.' }, 500);
+  });
+
+  const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, (info) => {
+    console.log('');
+    console.log(`  AFK Studio API ready on http://localhost:${info.port}`);
+    console.log(`  Mode: ${db.store.info.mode}  |  Data: ${db.store.info.relational}`);
+    console.log('');
+  });
+
+  attachLiveSocket(server as unknown as Server, manager);
+  const stopMeter = startUsageMeter();
+
+  const shutdown = async (signal: string) => {
+    console.log(`\n[server] ${signal} received, closing ${manager.runningCount()} bot(s)...`);
+    stopMeter();
+    await manager.stopAll();
+    getServices().db.close().catch(() => {});
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 4_000);
+  };
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('unhandledRejection', (reason) => console.error('[server] unhandled rejection:', reason));
+}
+
+main().catch((error) => {
+  console.error('[server] Could not start:', error);
+  process.exit(1);
+});

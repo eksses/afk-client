@@ -1,0 +1,56 @@
+import 'dotenv/config';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const env = process.env;
+
+function bool(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+}
+
+const dataDir = path.resolve(process.cwd(), env.DATA_DIR ?? 'data');
+
+export const config = {
+  port: Number(env.PORT ?? 4000),
+  nodeEnv: env.NODE_ENV ?? 'development',
+  publicOrigin: env.PUBLIC_ORIGIN?.trim() || null,
+  jwtSecret: env.JWT_SECRET?.trim() || 'dev-only-secret-change-me',
+  dataDir,
+  dbFile: path.join(dataDir, 'mc-afk.db'),
+
+  /** 'local' (SQLite) or 'cloud' (Neon PostgreSQL + MongoDB). */
+  dbModeRequested: (env.DB_MODE ?? '').toLowerCase() === 'cloud' ? 'cloud' : 'local',
+  databaseUrl: env.DATABASE_URL?.trim() || null,
+  mongodbUri: env.MONGODB_URI?.trim() || null,
+
+  stripe: {
+    secretKey: env.STRIPE_SECRET_KEY?.trim() || null,
+    webhookSecret: env.STRIPE_WEBHOOK_SECRET?.trim() || null,
+    priceId: env.STRIPE_PRICE_PRO_MONTHLY?.trim() || null
+  },
+
+  discordAlertWebhook: env.DISCORD_ALERT_WEBHOOK?.trim() || null,
+
+  engine: {
+    /** Production builds can run every bot in its own worker thread. */
+    isolateWorkers: bool(env.BOT_ISOLATION, env.NODE_ENV === 'production'),
+    memoryLimitMb: Number(env.BOT_MEMORY_LIMIT_MB ?? 160),
+    maxLocalBots: Number(env.MAX_LOCAL_BOTS ?? 25)
+  },
+
+  quota: {
+    /** Free cloud bots: minutes of uptime per rolling day. */
+    freeCloudMinutesPerDay: Number(env.FREE_CLOUD_MINUTES_PER_DAY ?? 360),
+    freeCloudBotSlots: Number(env.FREE_CLOUD_BOT_SLOTS ?? 1),
+    proCloudBotSlots: Number(env.PRO_CLOUD_BOT_SLOTS ?? 25)
+  }
+} as const;
+
+export type AppConfig = typeof config;
+
+/** Derive a stable 32-byte key for encrypting stored server passwords. */
+export const encryptionKey: Buffer = crypto
+  .createHash('sha256')
+  .update(env.ENCRYPTION_KEY ?? config.jwtSecret)
+  .digest();

@@ -1,6 +1,31 @@
 node_modules/
 dist/
-.env
+dist-ssr/
+build/
+out/
+target/
+coverage/
+*.log
+
+# Local databases & runtime data (SQLite is created on first launch)
+data/
 *.db
 *.db-journal
-.turbo
+*.db-shm
+*.db-wal
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Capacitor / Tauri generated output
+mobile/android/
+mobile/ios/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

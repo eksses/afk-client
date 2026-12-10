@@ -1,24 +1,27 @@
 {
-  "name": "afk-bot-platform",
+  "name": "afk-studio",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
-    "dev": "pnpm -r --parallel run dev",
-    "dev:backend": "pnpm --filter backend run dev",
-    "dev:frontend": "pnpm --filter frontend run dev",
-    "dev:discord": "pnpm --filter discord-bot run dev",
-    "build": "pnpm -r run build",
-    "db:push": "pnpm --filter backend run db:push",
-    "db:seed": "pnpm --filter backend run db:seed",
-    "db:studio": "pnpm --filter backend run db:studio"
-  },
+  "description": "Hybrid Minecraft AFK console - run bots on your PC or keep them online 24/7",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.6.0"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "canvas",
-      "mineflayer-web-inventory"
-    ]
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm --workspace server run dev",
+    "dev:client": "npm --workspace client run dev",
+    "build": "npm --workspace server run build && npm --workspace client run build",
+    "start": "npm --workspace server run start",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace client run typecheck",
+    "seed": "npm --workspace server run seed",
+    "desktop:dev": "npm --workspace client run build && cd desktop && cargo tauri dev",
+    "mobile:sync": "npm --workspace client run build && cd mobile && npx cap sync"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   }
 }

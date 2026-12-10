@@ -1,0 +1,53 @@
+import type { Context, MiddlewareHandler } from 'hono';
+import { getServices } from './context.js';
+import { verifyToken } from '../lib/tokens.js';
+import type { IDataStore } from '../db/repositories.js';
+import type { Plan, PublicUser, UserRecord } from '../types.js';
+
+export interface AppEnv {
+  Variables: {
+    store: IDataStore;
+    user: UserRecord;
+    plan: Plan;
+  };
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    plan: user.plan,
+    isPro: user.plan === 'pro',
+    createdAt: user.createdAt
+  };
+}
+
+export function bearerToken(c: Context): string | null {
+  const header = c.req.header('authorization') ?? '';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match?.[1]?.trim() || null;
+}
+
+/**
+ * Session auth. Browsers send a Bearer token from the login screen;
+ * the desktop app and BYO-server setups may use the same header.
+ */
+export function requireUser(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    // Resolved per request so route modules can be imported before boot finishes.
+    const { store } = getServices().db;
+    const token = bearerToken(c);
+    if (!token) return c.json({ error: 'Please sign in again.' }, 401);
+
+    const payload = verifyToken(token);
+    if (!payload) return c.json({ error: 'Your session expired. Please sign in again.' }, 401);
+
+    const user = await store.users.findById(payload.sub);
+    if (!user) return c.json({ error: 'Account not found.' }, 401);
+
+    c.set('user', user);
+    c.set('plan', user.plan);
+    await next();
+  };
+}

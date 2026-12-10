@@ -1,0 +1,16 @@
+{
+  "name": "desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tauri v2 wrapper for the AFK Studio web console",
+  "scripts": {
+    "sidecar": "node build-sidecar.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../client/public/icon-512.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.5"
+  }
+}
