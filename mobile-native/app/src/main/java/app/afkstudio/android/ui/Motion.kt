@@ -139,8 +139,11 @@ object Motion {
      */
     fun fill(view: View, fraction: Float) {
         val parent = view.parent as? ViewGroup ?: return
-        val width = max(0, parent.width - parent.paddingStart - parent.paddingEnd)
-        val target = (width * fraction.coerceIn(0f, 1f)).toInt()
+        // Named `span`, not `width`: a local called `width` then shadows the
+        // layout param field inside the apply blocks below, and the compiler
+        // reads the assignment as an attempt to reassign the val.
+        val span = max(0, parent.width - parent.paddingStart - parent.paddingEnd)
+        val target = (span * fraction.coerceIn(0f, 1f)).toInt()
         if (!enabled(view)) {
             view.layoutParams = view.layoutParams.apply { this.width = target }
             view.requestLayout()
