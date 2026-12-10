@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <!--
+    Dark mode only changes what the system draws around the app: on a dark
+    canvas the status and navigation bar icons have to be light, or they vanish.
+    Everything else is already role-based, so there is nothing else to override.
+  -->
+  <style name="Theme.AFK" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="colorPrimary">@color/brand</item>
+    <item name="colorOnPrimary">@color/on_brand</item>
+    <item name="colorSurface">@color/surface</item>
+    <item name="colorOnSurface">@color/ink</item>
+    <item name="colorOutline">@color/line</item>
+    <item name="android:colorBackground">@color/canvas</item>
+    <item name="android:windowBackground">@color/canvas</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar" tools:ignore="NewApi">false</item>
+    <item name="android:textColorPrimary">@color/ink</item>
+    <item name="android:textColorSecondary">@color/muted</item>
+    <item name="android:windowAnimationStyle">@style/Animation.AFK</item>
+    <item name="android:forceDarkAllowed">false</item>
+  </style>
+</resources>

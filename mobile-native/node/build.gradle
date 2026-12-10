@@ -45,6 +45,10 @@ dependencies {
 }
 
 tasks.register('checkNodeRuntime') {
+  // Pinned, not up-to-date. Otherwise the task is skipped as UP-TO-DATE on the
+  // second build in a fresh container and the missing runtime surfaces as a
+  // confusing CMake error instead of this message.
+  outputs.upToDateWhen { false }
   doFirst {
     def so = file("libnode/bin/arm64-v8a/libnode.so")
     if (!so.exists()) {

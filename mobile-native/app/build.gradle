@@ -17,10 +17,13 @@ android {
     applicationId 'app.afkstudio.android'
     minSdk rootProject.ext.minSdk
     targetSdk rootProject.ext.targetSdk
-    // CI sets this from the release tag; local builds use a timestamp-ish value
-    // so an install always upgrades the previous one.
-    versionCode = (System.getenv('AFK_VERSION_CODE') ?: '1').toInteger()
-    versionName = System.getenv('AFK_VERSION_NAME') ?: '1.0.0'
+    // CI sets both from the release tag. A local build gets a high, unique code
+    // derived from the clock, so installing one over the previous build is an
+    // upgrade — Android refuses to install the same code twice, and nobody
+    // should have to uninstall to try a change. It is also far above any tag
+    // code, so a real release still replaces a local build.
+    versionCode = (System.getenv('AFK_VERSION_CODE') ?: '999999').toInteger()
+    versionName = System.getenv('AFK_VERSION_NAME') ?: 'local'
 
     resourceConfigurations += ['en']
     ndk {
