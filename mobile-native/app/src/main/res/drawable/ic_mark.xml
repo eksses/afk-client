@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's own mark: a rounded square with a dot in the corner, the same shape
+  as the launcher icon. Drawn rather than shipped as a PNG so it stays sharp at
+  every size and costs a few hundred bytes.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="56dp" android:height="56dp"
+  android:viewportWidth="56" android:viewportHeight="56">
+  <path android:fillColor="@color/brand"
+    android:pathData="M14,0h28a14,14 0 0 1 14,14v28a14,14 0 0 1 -14,14h-28a14,14 0 0 1 -14,-14v-28a14,14 0 0 1 14,-14z" />
+  <path android:fillColor="@android:color/white"
+    android:pathData="M19,18h9a1.5,1.5 0 0 1 1.5,1.5v17a1.5,1.5 0 0 1 -1.5,1.5h-9a1.5,1.5 0 0 1 -1.5,-1.5v-17a1.5,1.5 0 0 1 1.5,-1.5z" />
+  <path android:fillColor="@android:color/white"
+    android:pathData="M36.5,30.5a5,5 0 1 1 0,10a5,5 0 1 1 0,-10z" />
+</vector>

@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One bot, in detail.
+
+  The header answers "is it up" in one glance: a coloured dot in a wash pill, and
+  the words beside it. Chat is the body, because chat is why anyone opens this.
+  Raw protocol lines sit behind the second word in the header, for the one
+  person per hundred who needs them.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/canvas"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/space_1">
+
+    <ImageView
+      android:id="@+id/back"
+      style="@style/Button.Icon"
+      android:background="@drawable/bg_icon_button"
+      android:contentDescription="@string/back"
+      android:src="@drawable/ic_back" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/space_2"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:id="@+id/name"
+        style="@style/Text.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1" />
+
+      <TextView
+        android:id="@+id/address"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/pill"
+      android:layout_width="wrap_content"
+      android:layout_height="26dp"
+      android:background="@drawable/bg_pill"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingHorizontal="10dp">
+
+      <View
+        android:id="@+id/dot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:background="@drawable/bg_dot" />
+
+      <TextView
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:textSize="12.5sp"
+        android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <TextView
+    android:id="@+id/detailNote"
+    style="@style/Text.Body"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="@dimen/space_4"
+    android:paddingBottom="@dimen/space_3"
+    android:visibility="gone" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="44dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/space_4">
+
+    <TextView
+      android:id="@+id/tabChat"
+      android:layout_width="wrap_content"
+      android:layout_height="match_parent"
+      android:gravity="center"
+      android:paddingHorizontal="2dp"
+      android:text="@string/chat"
+      android:textColor="@color/ink"
+      android:textSize="14sp"
+      android:fontFamily="sans-serif-medium" />
+
+    <TextView
+      android:id="@+id/tabLogs"
+      android:layout_width="wrap_content"
+      android:layout_height="match_parent"
+      android:layout_marginStart="@dimen/space_5"
+      android:gravity="center"
+      android:paddingHorizontal="2dp"
+      android:text="@string/logs"
+      android:textColor="@color/muted"
+      android:textSize="14sp" />
+  </LinearLayout>
+
+  <View
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/line" />
+
+  <FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
+
+    <androidx.recyclerview.widget.RecyclerView
+      android:id="@+id/chatList"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:clipToPadding="false"
+      android:padding="@dimen/space_4" />
+
+    <androidx.recyclerview.widget.RecyclerView
+      android:id="@+id/logList"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:clipToPadding="false"
+      android:padding="@dimen/space_4"
+      android:visibility="gone" />
+
+    <LinearLayout
+      android:id="@+id/quiet"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:gravity="center"
+      android:orientation="vertical"
+      android:paddingHorizontal="@dimen/space_6"
+      android:visibility="gone">
+
+      <TextView
+        android:id="@+id/quietTitle"
+        style="@style/Text.Title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/nothing_said" />
+
+      <TextView
+        android:id="@+id/quietLine"
+        style="@style/Text.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:gravity="center"
+        android:text="@string/nothing_said_line" />
+    </LinearLayout>
+  </FrameLayout>
+
+  <LinearLayout
+    android:id="@+id/composer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/surface"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="@dimen/space_3">
+
+    <EditText
+      android:id="@+id/message"
+      style="@style/Field"
+      android:layout_width="0dp"
+      android:layout_height="44dp"
+      android:layout_weight="1"
+      android:hint="@string/say_something"
+      android:imeOptions="actionSend"
+      android:importantForAutofill="no"
+      android:inputType="textCapSentences|textNoSuggestions"
+      android:textSize="15sp" />
+
+    <ImageView
+      android:id="@+id/send"
+      style="@style/Button.Icon"
+      android:layout_marginStart="@dimen/space_2"
+      android:background="@drawable/bg_icon_primary"
+      android:contentDescription="@string/send"
+      android:padding="14dp"
+      android:src="@drawable/ic_send" />
+  </LinearLayout>
+</LinearLayout>

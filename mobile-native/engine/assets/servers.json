@@ -1,0 +1,24 @@
+{
+  "$comment": "Copy of ../../servers.json, shipped so the app has suggestions before its first network call. The live list comes from the repository.",
+  "updated": "2026-12-10",
+  "servers": [
+    {
+      "id": "aternos",
+      "name": "Aternos world",
+      "address": "your-server.aternos.me",
+      "edition": "java",
+      "note": "Free servers from aternos.org. Replace with your own address.",
+      "featured": true,
+      "enabled": true
+    },
+    {
+      "id": "hypixel",
+      "name": "Hypixel",
+      "address": "mc.hypixel.net",
+      "edition": "java",
+      "note": "Big public server. Check its rules on AFK play before you leave a bot.",
+      "featured": false,
+      "enabled": true
+    }
+  ]
+}

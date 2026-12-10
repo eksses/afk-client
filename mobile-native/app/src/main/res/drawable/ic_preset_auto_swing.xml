@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behaviour glyph. Filled, one colour, legible at 20dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24"
+  android:tint="@color/ink_soft">
+  <path
+    android:fillColor="@android:color/white"
+    android:pathData="M14,3l7,4 -1,1.7 -7,-4zM6,8l6,3.5 -1,1.7 -6,-3.5zM12,14c-2.2,0 -4,1.8 -4,4v4h8v-4c0,-2.2 -1.8,-4 -4,-4z" />
+</vector>

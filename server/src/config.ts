@@ -37,6 +37,16 @@ export const config = {
     displayName: env.ADMIN_NAME?.trim() || 'Administrator'
   },
   nodeEnv: env.NODE_ENV ?? 'development',
+  /**
+   * The published configuration document, if this checkout has one.
+   *
+   * The file at the repository root is the single source of truth for every
+   * client: the Android app reads it from GitHub, and a running server serves
+   * its own copy at /api/config so a self-hosted install hands the same answers
+   * to its own clients. Absent in a packaged install that did not ship it, in
+   * which case the endpoint returns what it knows and says so.
+   */
+  configFile: env.AFK_CONFIG_FILE?.trim() || path.resolve(process.cwd(), 'defaults.json'),
   publicOrigin: env.PUBLIC_ORIGIN?.trim() || null,
   jwtSecret: env.JWT_SECRET?.trim() || 'dev-only-secret-change-me',
   dataDir,

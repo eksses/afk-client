@@ -36,3 +36,17 @@ desktop/src-tauri/gen/
 desktop/src-tauri/binaries/
 # Desktop icons are generated from client/public/icon-512.png
 desktop/src-tauri/icons/
+
+# Android app (Kotlin + XML, no React Native)
+# The engine assets and the Node runtime are produced by npm scripts, not source.
+mobile-native/app/src/main/assets/nodejs-project/
+mobile-native/node/libnode/
+mobile-native/.node-download/
+mobile-native/.gradle/
+mobile-native/app/build/
+mobile-native/build/
+mobile-native/local.properties
+mobile-native/.cxx/
+mobile-native/.kotlin/
+*.keystore
+*.jks

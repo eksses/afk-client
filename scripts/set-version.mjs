@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+/**
+ * Stamps one version into every place that reports one.
+ *
+ * A release is only "the same version on every platform" if the installers,
+ * the manifest and the app's About screen all agree. They are stamped here, from
+ * the tag, instead of being bumped by hand in five files that can drift.
+ *
+ * Usage: node scripts/set-version.mjs 1.4.0
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const version = process.argv[2];
+if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
+  console.error('Usage: node scripts/set-version.mjs <major.minor.patch>');
+  process.exit(1);
+}
+
+const files = [
+  'package.json',
+  'desktop/package.json',
+  'server/package.json',
+  'mobile-native/engine/package.json',
+  'mobile-native/package.json'
+];
+
+for (const file of files) {
+  const full = path.resolve(file);
+  let text;
+  try {
+    text = await readFile(full, 'utf8');
+  } catch {
+    continue;
+  }
+  const json = JSON.parse(text);
+  if (json.version === version) continue;
+  json.version = version;
+  await writeFile(full, `${JSON.stringify(json, null, 2)}\n`, 'utf8');
+  console.log(`  ${file} → ${version}`);
+}
+
+// Tauri reads its own version from the manifest, and that is what the installer
+// and the About window show.
+const confPath = path.resolve('desktop/src-tauri/tauri.conf.json');
+const conf = JSON.parse(await readFile(confPath, 'utf8'));
+if (conf.version !== version) {
+  conf.version = version;
+  await writeFile(confPath, `${JSON.stringify(conf, null, 2)}\n`, 'utf8');
+  console.log(`  desktop/src-tauri/tauri.conf.json → ${version}`);
+}
+
+const cargoPath = path.resolve('desktop/src-tauri/Cargo.toml');
+try {
+  const cargo = await readFile(cargoPath, 'utf8');
+  const next = cargo.replace(/^version = ".*"$/m, `version = "${version}"`);
+  if (next !== cargo) {
+    await writeFile(cargoPath, next, 'utf8');
+    console.log(`  desktop/src-tauri/Cargo.toml → ${version}`);
+  }
+} catch {
+  // No Cargo manifest: nothing to stamp.
+}

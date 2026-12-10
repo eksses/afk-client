@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Welcome — the one screen a first-time user sees, and the only place the app
+  asks "where should your bots live?".
+
+  Three questions, in the order people actually decide:
+
+    1. Can this app keep a bot awake?          → the two permissions, inline
+    2. Where do the bots run?                  → three cards, one choice
+    3. What happens next?                      → one button, and it says what it is
+
+  The choice is remembered, but it is not a fork in the road: all three stay
+  available on the bots screen afterwards, which is why the cards talk about
+  "start here" rather than "choose one and never change".
+
+  Numbers 1–3 are on the same screen on purpose. A wizard that pages through
+  three screens and then crashes on the last one is how onboarding fails; this
+  can be completed in one tap, and skipping a permission is allowed.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/canvas">
+
+  <ScrollView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingHorizontal="@dimen/space_5"
+      android:paddingTop="@dimen/space_6"
+      android:paddingBottom="@dimen/space_6">
+
+      <!-- Who this is. A mark, a name, one sentence. -->
+      <ImageView
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_mark" />
+
+      <TextView
+        android:id="@+id/title"
+        style="@style/Text.Display"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_4"
+        android:text="@string/welcome_title" />
+
+      <TextView
+        style="@style/Text.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:text="@string/welcome_line" />
+
+      <!-- One line that says what it is for. The rest of the app never
+           explains itself again; this is the only place that does. -->
+      <TextView
+        android:id="@+id/welcomeWhy"
+        style="@style/Text.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:text="@string/welcome_why"
+        android:textSize="14sp" />
+
+      <!-- 1. Permission, as one row. Quiet when already granted. -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/setup_keep_alive" />
+
+      <LinearLayout
+        android:id="@+id/batteryRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_choice"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        android:paddingVertical="10dp">
+
+        <ImageView
+          android:id="@+id/batteryIcon"
+          android:layout_width="20dp"
+          android:layout_height="20dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_battery" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            android:id="@+id/batteryTitle"
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:text="@string/setup_battery_title" />
+
+          <TextView
+            android:id="@+id/batteryLine"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/setup_battery_line" />
+        </LinearLayout>
+
+        <TextView
+          android:id="@+id/batteryButton"
+          style="@style/Button.Quiet"
+          android:layout_width="wrap_content"
+          android:layout_height="36dp"
+          android:text="@string/setup_allow" />
+      </LinearLayout>
+
+      <!-- 2. Where. Three cards, each one sentence, each with a glyph. -->
+      <TextView
+        android:id="@+id/setupWhere"
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5"
+        android:text="@string/setup_where" />
+
+      <LinearLayout
+        android:id="@+id/pickPhone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_choice"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        android:paddingVertical="11dp">
+
+        <ImageView
+          android:id="@+id/phoneIcon"
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_phone" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:text="@string/setup_phone_title" />
+
+          <TextView
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/setup_phone_line" />
+        </LinearLayout>
+
+        <ImageView
+          android:id="@+id/phoneCheck"
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginStart="@dimen/space_2"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_check"
+          android:visibility="invisible" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/pickCloud"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_choice"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        android:paddingVertical="11dp">
+
+        <ImageView
+          android:id="@+id/cloudIcon"
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_cloud" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:text="@string/setup_cloud_title" />
+
+          <TextView
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/setup_cloud_line" />
+        </LinearLayout>
+
+        <ImageView
+          android:id="@+id/cloudCheck"
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginStart="@dimen/space_2"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_check"
+          android:visibility="invisible" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/pickSelf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_choice"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        android:paddingVertical="11dp">
+
+        <ImageView
+          android:id="@+id/selfIcon"
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_server" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:text="@string/setup_self_title" />
+
+          <TextView
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="@string/setup_self_line" />
+        </LinearLayout>
+
+        <ImageView
+          android:id="@+id/selfCheck"
+          android:layout_width="18dp"
+          android:layout_height="18dp"
+          android:layout_marginStart="@dimen/space_2"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_check"
+          android:visibility="invisible" />
+      </LinearLayout>
+
+      <!-- 3. One button, and it says what happens. -->
+      <TextView
+        android:id="@+id/continueButton"
+        style="@style/Button.Primary"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/touch"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/setup_start" />
+
+      <TextView
+        android:id="@+id/note"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:gravity="center"
+        android:text="@string/setup_note" />
+    </LinearLayout>
+  </ScrollView>
+</FrameLayout>

@@ -1,18 +1,27 @@
 name: Desktop installers
 
-# Builds the desktop app for Linux, Windows and macOS, and attaches the
-# installers to the GitHub release.
+# Builds the desktop app for Linux, Windows and macOS and keeps the installers.
 #
-#   - push a tag like v1.2.0          → builds every platform, keeps artifacts
-#   - push a tag + "Release" below    → also publishes them on the release
-#   - run it by hand (Actions tab)    → artifacts only, for a quick check
+#   - push to main touching desktop/  → builds every platform, keeps artifacts
+#   - run it by hand (Actions tab)    → the same, for a quick check
+#
+# Nothing is published from here.
 #
 # Two things are slow and cached: the Rust build and the Node sidecar bundle.
 # A first run takes roughly 15 minutes per platform; later runs are about 5.
 
+# Releases are published by release.yml, which builds desktop and Android from
+# the same commit. This workflow stays for a desktop-only build: it runs on main
+# so a Rust break is caught there instead of on the next tag, and keeps the
+# manual dispatch for a one-off check.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'server/**'
+      - 'package.json'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
     inputs:
       publish:
@@ -107,18 +116,15 @@ jobs:
           path: .pkg-cache
           key: pkg-${{ runner.os }}-node22
 
-      # @yao-pkg/pkg turns the API + bot engine into one binary next to the app,
-      # so a desktop install needs no Node on the user's machine. The target
-      # triple must match what Tauri expects in src-tauri/binaries.
+      # One script does this for both workflows, so a fix lands in both. It pins
+      # the Node base binary and fetches it before packaging: pkg's own fallback
+      # is to compile Node from source, which cannot succeed on a bare runner.
       - name: Bundle the server sidecar
         shell: bash
         run: |
-          npm --workspace server run build
-          EXT=""
-          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
-          npx --yes @yao-pkg/pkg server/dist/index.js \
-            --targets node22-${{ matrix.target }} \
-            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}"
+          node desktop/sidecar.mjs \
+            --target "${{ matrix.target }}" \
+            --out "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${{ runner.os == 'Windows' && '.exe' || '' }}"
         env:
           PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
 
@@ -143,23 +149,3 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
           retention-days: 30
-
-  release:
-    name: Attach installers to the release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: Publish
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*
-          generate_release_notes: true
-          fail_on_unmatched_files: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

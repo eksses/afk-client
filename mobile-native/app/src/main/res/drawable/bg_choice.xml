@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A choice row: a card that is selected or not. Selection is a brand hairline
+  and a brand wash, never a checkmark floating in space.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_selected="true">
+    <shape android:shape="rectangle">
+      <solid android:color="@color/brand_wash" />
+      <corners android:radius="@dimen/corner_small" />
+      <stroke android:width="1.5dp" android:color="@color/brand" />
+    </shape>
+  </item>
+  <item>
+    <ripple android:color="@color/ripple">
+      <item>
+        <shape android:shape="rectangle">
+          <solid android:color="@color/surface" />
+          <corners android:radius="@dimen/corner_small" />
+          <stroke android:width="@dimen/hairline" android:color="@color/line" />
+        </shape>
+      </item>
+    </ripple>
+  </item>
+</selector>

@@ -1,0 +1,21 @@
+// One module: the app. `:node` is the small JNI library that starts the Node
+// runtime; there is no React Native and no plugin to resolve.
+pluginManagement {
+  repositories {
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+  }
+}
+
+dependencyResolutionManagement {
+  repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+  repositories {
+    google()
+    mavenCentral()
+  }
+}
+
+rootProject.name = 'AFKStudio'
+include ':app'
+include ':node'

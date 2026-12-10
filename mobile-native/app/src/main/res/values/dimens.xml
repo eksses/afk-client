@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 4dp grid. Nothing in this app uses a number that is not on it. -->
+  <dimen name="space_1">4dp</dimen>
+  <dimen name="space_2">8dp</dimen>
+  <dimen name="space_3">12dp</dimen>
+  <dimen name="space_4">16dp</dimen>
+  <dimen name="space_5">20dp</dimen>
+  <dimen name="space_6">24dp</dimen>
+  <dimen name="space_8">32dp</dimen>
+
+  <!-- Every tappable thing is at least this tall. -->
+  <dimen name="touch">48dp</dimen>
+  <dimen name="corner">14dp</dimen>
+  <dimen name="corner_small">10dp</dimen>
+  <dimen name="card_padding">16dp</dimen>
+  <dimen name="hairline">1dp</dimen>
+</resources>

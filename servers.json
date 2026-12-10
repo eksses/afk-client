@@ -1,0 +1,5 @@
+{
+  "$comment": "Suggested Minecraft servers for the Android app. Edit this file in a pull request; the app fetches it at runtime from raw.githubusercontent.com and keeps its last copy when offline. `enabled: false` hides an entry without deleting it. These are starting points only: the bot joins whatever address the phone is pointed at, and you can always type your own.",
+  "updated": "2026-12-10",
+  "servers": []
+}

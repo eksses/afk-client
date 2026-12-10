@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">AFK Studio</string>
+
+  <!-- Home -->
+  <string name="this_phone">This phone</string>
+  <string name="cloud_server">Cloud server</string>
+  <string name="cloud">Cloud</string>
+  <string name="on_this_phone">On this phone</string>
+  <string name="starting_up">Starting up</string>
+  <string name="no_bots_yet">No bots yet</string>
+  <string name="nothing_yet">Nothing here yet</string>
+  <string name="all_online">All bots are online</string>
+  <string name="bot_online">Your bot is online</string>
+  <string name="nothing_running">Nothing running</string>
+  <string name="online_of">%1$d of %2$d online</string>
+  <string name="online_count">%1$d online</string>
+  <string name="waiting_count">%1$d waiting</string>
+  <string name="new_bot">New bot</string>
+  <string name="bots">Bots</string>
+  <string name="settings">Settings</string>
+  <string name="chat_and_logs">Chat &amp; logs</string>
+  <string name="start">Start</string>
+  <string name="stop">Stop</string>
+  <string name="start_all">Start all</string>
+  <string name="stop_all">Stop all</string>
+
+  <string name="empty_title">No bots on this phone</string>
+  <string name="empty_line">A bot keeps a Minecraft account in one place while you are away. It runs here, not on someone else\'s computer.</string>
+  <string name="create_first_bot">Create your first bot</string>
+  <string name="empty_cloud_title">No bots on your server</string>
+  <string name="empty_cloud_line">Bots added here keep running on your cloud server, even when this phone is off.</string>
+  <string name="empty_cloud_signin_title">Connect your server</string>
+  <string name="empty_cloud_signin_line">Sign in to the official server, or your own, to manage bots that stay online without this phone.</string>
+  <string name="go_to_settings">Go to Settings</string>
+  <string name="footnote_phone">Runs in the background. Keep the notification visible so Android lets it continue.</string>
+  <string name="footnote_cloud">Cloud bots keep running when this phone is off.</string>
+
+  <string name="status_offline">Offline</string>
+  <string name="status_connecting">Connecting</string>
+  <string name="status_online">Online</string>
+  <string name="status_reconnecting">Reconnecting</string>
+  <string name="status_needs_attention">Needs you</string>
+  <string name="vitals_health">%1$d health</string>
+  <string name="vitals_food">%1$d food</string>
+  <string name="vitals_ping">%1$d ms</string>
+
+  <!-- Add -->
+  <string name="back">Back</string>
+  <string name="server_address">Where is the server?</string>
+  <string name="address_hint">Any Java server. The port is optional.</string>
+  <string name="address_example">play.example.net</string>
+  <string name="minecraft_name">What name does it log in with?</string>
+  <string name="name_hint">The account name that will stand in the world.</string>
+  <string name="name_example">Steve_AFK</string>
+
+
+  <string name="what_it_does">What should it do?</string>
+  <string name="more_options">More options</string>
+  <string name="name_in_app">Name in the app</string>
+  <string name="name_in_app_hint">Optional</string>
+  <string name="server_password">Server password</string>
+  <string name="password_hint">Only if the server needs one</string>
+  <string name="add_and_run">Add and run here</string>
+  <string name="add_to_cloud">Add to cloud</string>
+  <string name="or_pick_one">Or pick one</string>
+  <string name="suggested_servers">Or start with one of these</string>
+
+  <!-- Detail -->
+  <string name="chat">Chat</string>
+  <string name="logs">Logs</string>
+  <string name="send">Send</string>
+  <string name="say_something">Say something</string>
+  <string name="nothing_said">Nothing said yet</string>
+  <string name="nothing_said_line">Server chat shows up here. Saying something is optional.</string>
+  <string name="no_entries">No entries yet</string>
+  <string name="no_entries_line">Raw connection details appear here when something needs a closer look.</string>
+
+  <!-- Settings -->
+  <string name="background">Background</string>
+  <string name="keeping_it_alive">Keeping it alive</string>
+  <string name="fix">Fix</string>
+  <string name="stay_awake">Stay awake</string>
+  <string name="stay_awake_on">Android is not allowed to pause this app.</string>
+  <string name="battery_ok">Allowed to run at all times</string>
+  <string name="battery_hint">Android may pause bots to save battery</string>
+  <string name="stay_awake_off">Android may pause bots to save battery. Allow unrestricted battery use.</string>
+  <string name="notifications">Notifications</string>
+  <string name="notifications_on">Shows a quiet notification while bots are on.</string>
+  <string name="notifications_ok">The running notification is visible</string>
+  <string name="notifications_hint">The notification is hidden</string>
+  <string name="notifications_off">Android hides the running notification. Bots still work, but the system may stop them.</string>
+  <string name="start_after_restart">Start after restart</string>
+  <string name="start_after_restart_line">Bring bots back when the phone reboots.</string>
+  <string name="start_after_restart_short">After a reboot</string>
+  <string name="allow">Allow</string>
+  <string name="address">Address</string>
+  <string name="email">Email or username</string>
+  <string name="password">Password</string>
+  <string name="sign_in">Sign in</string>
+  <string name="sign_out">Sign out</string>
+  <string name="signed_in">Signed in</string>
+  <string name="your_data">Your data</string>
+  <string name="stays_on_phone">Everything stays on this phone</string>
+  <string name="stays_on_phone_short">Private storage, no account needed</string>
+  <string name="cloud_address">Server address</string>
+  <string name="cloud_checked_now">Checked against GitHub just now.</string>
+  <string name="cloud_checked_last">Last checked when the app started.</string>
+  <string name="cloud_tap_to_check">Tap to check again</string>
+  <string name="self_host">Server</string>
+  <string name="stays_on_phone_line">Bot names, addresses and passwords are kept in this app\'s private storage. Nothing is uploaded unless you sign in to a cloud server.</string>
+  <string name="run_your_own">Run your own server</string>
+  <string name="cloud_intro">The official server is filled in for you. Change the address to use your own AFK Studio server.</string>
+  <string name="cloud_from_repo">Checked against what this project publishes on GitHub.</string>
+  <string name="cloud_shipped">Using the address this build shipped with.</string>
+  <string name="version_line">AFK Studio %1$s</string>
+
+  <!-- Notification -->
+  <string name="channel_name">Bots running</string>
+  <string name="channel_description">Shows which Minecraft bots are online, and keeps them alive in the background.</string>
+  <string name="notification_stop">Stop all</string>
+  <string name="starting_engine">Starting</string>
+  <string name="stopped">Stopped</string>
+
+  <!-- Errors -->
+  <string name="err_address">Enter the server address, like play.example.net.</string>
+  <string name="err_username">Enter the Minecraft name the bot should use.</string>
+  <string name="err_cloud_signin">Sign in to your server in Settings first, then add the bot here.</string>
+  <string name="err_generic">Something went wrong.</string>
+
+  <!-- Onboarding: the one screen a first-time user sees. -->
+  <string name="welcome_title">Bots that keep your server awake</string>
+  <string name="welcome_line">Run a Minecraft bot from this phone, from the cloud, or from a machine you control. Pick where to start — you can use all three.</string>
+  <!-- The problem, in one sentence. This is the only explanation in the app. -->
+  <string name="welcome_why">Your server sleeps when nobody is online. A bot counts as someone, so it stays awake — without leaving a PC running all night.</string>
+  <string name="setup_keep_alive">Before you start</string>
+  <string name="setup_battery_title">Let the bots run in the background</string>
+  <string name="setup_battery_line">Android sleeps apps to save power. This one exception keeps a bot connected with the screen off.</string>
+  <string name="setup_battery_done">Ready to run in the background</string>
+  <string name="setup_allow">Allow</string>
+  <string name="setup_where">Where should your bots run?</string>
+  <string name="setup_phone_title">On this phone</string>
+  <string name="setup_phone_line">Free, private, nothing leaves the device. Stops if the phone does.</string>
+  <string name="setup_cloud_title">On the official server</string>
+  <string name="setup_cloud_line">Stays online with your phone off. Sign in with an account.</string>
+  <string name="setup_self_title">On my own server</string>
+  <string name="setup_self_line">For a PC or VPS you keep running. You copy one command.</string>
+  <string name="setup_start">Start</string>
+  <string name="setup_start_cloud">Start and sign in</string>
+  <string name="setup_start_self">Start and add my server</string>
+  <string name="setup_note">You can switch between all three at any time.</string>
+  <string name="setup_skip">Skip</string>
+
+  <!-- Servers: official, self-hosted, and the difference. -->
+  <string name="servers">Servers</string>
+  <string name="seg_phone">Phone</string>
+  <string name="seg_official">Official</string>
+  <string name="seg_mine">Mine</string>
+  <string name="offline_now">Not running</string>
+  <string name="empty_self_title">No bots on your server</string>
+  <string name="empty_self_line">Add the address of your own server, sign in, and its bots appear here.</string>
+  <string name="footnote_self">Your server keeps running when this phone is off.</string>
+  <string name="official_server">Official server</string>
+  <string name="official_server_line">Published by this project and checked every couple of days. It cannot be edited, so nobody can break the app by mistyping it.</string>
+  <string name="official_server_source">Address comes from defaults.json in the project repository on GitHub.</string>
+  <string name="official_server_fresh">Checked against GitHub just now.</string>
+  <string name="official_server_cached">Last checked %1$s. Checked again every two days.</string>
+  <string name="my_server">Your own server</string>
+  <string name="my_server_line">A PC, a VPS, or a spare machine running the AFK Studio server. Bots keep going when this phone is off.</string>
+  <string name="my_server_add">Add my server</string>
+  <string name="my_server_change">Change address</string>
+  <string name="my_server_none">No address yet</string>
+  <string name="use_this_server">Use this server</string>
+  <string name="in_use">In use</string>
+  <string name="check_now">Check now</string>
+  <string name="signed_in_as">Signed in as %1$s</string>
+  <string name="create_account">Create an account</string>
+  <string name="have_account">I already have an account</string>
+  <string name="sign_up_instead">New here? Create an account</string>
+  <string name="sign_in_instead">Already have an account? Sign in</string>
+  <string name="display_name">Your name</string>
+  <string name="signing_up">Creating your account</string>
+  <string name="err_signup_fields">Fill in every field, and use a password of at least 8 characters.</string>
+  <!-- Swipe, and the one thing it means. -->
+  <string name="swipe_to_delete">Swipe a bot left to delete it</string>
+  <string name="deleted">Deleted %1$s</string>
+  <string name="undo">Undo</string>
+  <string name="deleted_note">The bot was removed. Its Minecraft account was not touched.</string>
+
+  <!-- Settings: where the app is configured from. -->
+  <string name="configured_from">Configuration</string>
+  <string name="configured_from_title">Published settings</string>
+  <string name="config_line">Last read %1$s · checked every %2$d hours</string>
+  <string name="config_never">Never read. Tap Check.</string>
+  <string name="config_checking">Checking…</string>
+  <string name="config_checked">Read from the repository just now.</string>
+  <string name="config_failed">Could not reach the repository. Keeping the last copy.</string>
+  <string name="config_revision">Revision %1$d · %2$s</string>
+  <!-- Java or Bedrock -->
+  <string name="edition">Game edition</string>
+  <string name="edition_java">Java</string>
+  <string name="edition_bedrock">Bedrock</string>
+  <string name="edition_java_hint">PC, Mac, Linux. A port like :25565 or none at all.</string>
+  <string name="edition_bedrock_hint">Phone, console, Windows. Usually port 19132.</string>
+  <string name="bedrock_needs_server">Bedrock bots run on a server, not on this phone.</string>
+  <!-- Account: one form, two ways in. -->
+  <string name="account">Account</string>
+  <string name="account_hint">Signed in as %1$s</string>
+  <string name="account_signed_out">Not signed in</string>
+  <string name="account_server">This account is on</string>
+  <string name="sign_in_title">Sign in</string>
+  <string name="sign_in_line">Your bots keep running on the server while this phone is off.</string>
+  <string name="sign_up_title">Create an account</string>
+  <string name="sign_up_line">A name, an email and a password. That is the whole form.</string>
+  <string name="create_one">Create an account instead</string>
+  <string name="have_one">I already have an account</string>
+  <string name="email_or_username">Email or username</string>
+  <string name="show">Show</string>
+  <string name="hide">Hide</string>
+  <string name="password_hint_short">At least 8 characters.</string>
+  <string name="account_scope_official">Official server · %1$s</string>
+  <string name="account_scope_self">Your server · %1$s</string>
+  <string name="account_scope_none">Add your own server address in Servers first.</string>
+  <string name="account_closed">This server is not taking new accounts.</string>
+  <string name="account_note">Passwords are never stored on this phone. Only the session is, so signing in again on the next phone needs the password again.</string>
+  <string name="sign_out_note">Signing out stops this phone from reaching the server. Bots keep running there.</string>
+  <string name="creating">Creating…</string>
+  <string name="signing_in">Signing in…</string>
+  <!-- Account validation: the same words the server uses. -->
+  <string name="err_email_empty">Enter your email or username.</string>
+  <string name="err_password_empty">Enter your password.</string>
+  <string name="err_password_short">Use at least 8 characters.</string>
+  <string name="err_no_answer">No answer from the server. Check the connection and try again.</string>
+  <!-- Servers: addresses only, the forms live on Account. -->
+  <string name="servers_line">Where a bot can run. One address is published and fixed; the other is yours.</string>
+  <string name="servers_note">An account belongs to one server. Signing in to yours does not touch the official one, and neither can be edited into the other.</string>
+  <string name="how_to_host">How to host</string>
+  <string name="account_line_signed_in">Signed in as %1$s</string>
+  <string name="account_line_signed_out">Not signed in · tap to sign in</string>
+  <string name="account_line_no_address">Add an address first</string>
+  <string name="add_address">Add an address</string>
+  <string name="update_address">Update address</string>
+  <string name="account_and_servers">Account and servers</string>
+  <string name="account_on_official">Signed in on the official server · %1$s</string>
+  <string name="account_on_self">Signed in on your server · %1$s</string>
+  <string name="account_on_both">Official %1$s · your server %2$s</string>
+  <string name="servers_line_both">Official server and your own</string>
+  <string name="servers_line_official">Official server only · add your own</string>
+  <string name="battery_unrestricted">Run in the background</string>
+  <string name="server_address_example">https://afk.example.com</string>
+</resources>

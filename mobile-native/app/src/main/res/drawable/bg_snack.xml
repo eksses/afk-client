@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The line after something happened: ink, not colour, so it never competes
+     with the state colours in the list behind it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="@color/ink_strong" />
+  <corners android:radius="14dp" />
+</shape>

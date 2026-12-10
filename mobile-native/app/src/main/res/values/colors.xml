@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The palette. Neutrals carry the layout, one cobalt carries action, and the
+  three states are the only saturated colours in the app.
+
+  Every colour used by a view has a night variant in values-night/colors.xml.
+  Nothing is hardcoded in a layout.
+-->
+<resources>
+  <color name="canvas">#FAFAFA</color>
+  <color name="surface">#FFFFFF</color>
+  <color name="surface_sunken">#F4F5F7</color>
+  <color name="line">#E5E7EB</color>
+  <color name="line_strong">#D6DAE0</color>
+
+  <color name="ink">#111827</color>
+  <color name="ink_soft">#4B5563</color>
+  <color name="muted">#6B7280</color>
+  <color name="on_brand">#FFFFFF</color>
+
+  <color name="brand">#2563EB</color>
+  <color name="brand_pressed">#1D4ED8</color>
+  <color name="brand_wash">#EEF3FF</color>
+
+  <color name="live">#059669</color>
+  <color name="live_ink">#046C4E</color>
+  <color name="live_wash">#E9F8F1</color>
+
+  <color name="wait">#B45309</color>
+  <color name="wait_wash">#FFF6E6</color>
+
+  <color name="stop">#BE123C</color>
+  <color name="stop_wash">#FFF0F3</color>
+
+  <color name="scrim">#66111827</color>
+
+  <!-- A touch on a quiet surface. Dark enough to be felt, light enough to be
+       mistaken for nothing. -->
+  <color name="ripple">#14111827</color>
+  <!-- A snackbar surface: ink in light mode, a raised slate in dark, so text
+       drawn on it is always the inverse of the screen behind it. -->
+  <color name="ink_strong">#111827</color>
+</resources>

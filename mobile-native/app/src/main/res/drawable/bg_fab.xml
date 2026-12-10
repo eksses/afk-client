@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The one floating control: a solid brand disc with a ripple and no shadow.
+
+  Elevation is deliberately absent. A shadow is the single most expensive thing
+  an Android view can be asked to draw on every frame, and on a flat canvas a
+  24dp-plus disc of the accent colour reads as raised already.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/ripple">
+  <item>
+    <shape android:shape="oval">
+      <solid android:color="@color/brand" />
+    </shape>
+  </item>
+</ripple>

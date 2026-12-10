@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Account — one form, two ways in, reachable from Settings like a normal app.
+
+  This is the screen that used to be a card buried under two other cards inside
+  Settings, where nobody looks for a login. It is now the only thing on its
+  screen, and it is the same screen whether you are creating an account or
+  signing in: one toggle switches the intent, the extra field appears, the button
+  changes its word. A second screen for sign-up would be the same form with one
+  more field and one more chance to lose your place.
+
+  Reading order: whose account, what it gets you, then the form.
+
+  Every failure appears directly under the button that caused it, in the words
+  the server used. A wrong password says wrong password; a closed server says
+  accounts are closed. The alternative — a generic "something went wrong" — is
+  what makes a login feel broken even when it is working perfectly.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/canvas">
+
+  <ScrollView
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingBottom="@dimen/space_6">
+
+      <!-- Header: back, and the name of the thing. -->
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_1"
+        android:paddingEnd="@dimen/space_4">
+
+        <ImageView
+          android:id="@+id/back"
+          style="@style/Button.Icon"
+          android:background="@drawable/bg_icon_button"
+          android:contentDescription="@string/back"
+          android:src="@drawable/ic_back" />
+
+        <TextView
+          style="@style/Text.Title"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_1"
+          android:layout_weight="1"
+          android:text="@string/account" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/space_5">
+
+        <!-- Signed in: identity first, the address second, a way out last. -->
+        <LinearLayout
+          android:id="@+id/signedIn"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:visibility="gone">
+
+          <FrameLayout
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginTop="@dimen/space_4"
+            android:background="@drawable/bg_mark">
+
+            <TextView
+              android:id="@+id/initials"
+              style="@style/Text.Title"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_gravity="center"
+              android:textColor="@color/brand"
+              android:textSize="24sp" />
+          </FrameLayout>
+
+          <TextView
+            android:id="@+id/who"
+            style="@style/Text.Display"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_4"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="24sp" />
+
+          <TextView
+            android:id="@+id/whereLine"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+
+          <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_5"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="@dimen/space_4">
+
+            <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:gravity="center_vertical"
+              android:orientation="horizontal">
+
+              <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_cloud" />
+
+              <TextView
+                style="@style/Text.Title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_3"
+                android:layout_weight="1"
+                android:text="@string/account_server"
+                android:textSize="15sp" />
+
+              <TextView
+                android:id="@+id/serverWord"
+                style="@style/Text.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/live" />
+            </LinearLayout>
+
+            <TextView
+              android:id="@+id/serverAddress"
+              style="@style/Text.Mono"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="@dimen/space_2"
+              android:textSize="11sp" />
+          </LinearLayout>
+
+          <TextView
+            android:id="@+id/signOut"
+            style="@style/Button.Danger"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/touch"
+            android:layout_marginTop="@dimen/space_5"
+            android:text="@string/sign_out" />
+
+          <TextView
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:gravity="center"
+            android:text="@string/sign_out_note"
+            android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Signed out: the form. -->
+        <LinearLayout
+          android:id="@+id/signedOut"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <TextView
+            android:id="@+id/title"
+            style="@style/Text.Display"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:text="@string/sign_in_title"
+            android:textSize="26sp" />
+
+          <TextView
+            android:id="@+id/line"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:text="@string/sign_in_line" />
+
+          <!-- Which server this account is on. Two servers, two accounts, and
+               the difference matters, so it is stated rather than implied. -->
+          <TextView
+            android:id="@+id/scope"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:background="@drawable/bg_sunken"
+            android:padding="@dimen/space_2"
+            android:textColor="@color/ink_soft"
+            android:textSize="12sp" />
+
+          <!-- Name, only while creating an account. -->
+          <EditText
+            android:id="@+id/name"
+            style="@style/Field"
+            android:layout_marginTop="@dimen/space_4"
+            android:hint="@string/display_name"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no"
+            android:inputType="textPersonName|textNoSuggestions"
+            android:visibility="gone" />
+
+          <EditText
+            android:id="@+id/email"
+            style="@style/Field"
+            android:layout_marginTop="@dimen/space_3"
+            android:hint="@string/email_or_username"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no"
+            android:inputType="textEmailAddress|textNoSuggestions" />
+
+          <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <EditText
+              android:id="@+id/password"
+              style="@style/Field"
+              android:layout_marginTop="@dimen/space_3"
+              android:hint="@string/password"
+              android:imeOptions="actionDone"
+              android:importantForAutofill="no"
+              android:inputType="textPassword" />
+
+            <!-- Show or hide what was typed. Doing it with a field-level
+                 drawable would need a touch listener that fights the cursor. -->
+            <TextView
+              android:id="@+id/reveal"
+              style="@style/Text.Caption"
+              android:layout_width="wrap_content"
+              android:layout_height="40dp"
+              android:layout_gravity="end|bottom"
+              android:layout_marginEnd="@dimen/space_2"
+              android:gravity="center"
+              android:minWidth="48dp"
+              android:paddingHorizontal="@dimen/space_2"
+              android:clickable="true"
+              android:focusable="true"
+              android:text="@string/show"
+              android:textColor="@color/muted"
+              android:textSize="12sp" />
+          </FrameLayout>
+
+          <TextView
+            android:id="@+id/hint"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/password_hint_short"
+            android:textSize="12sp" />
+
+          <!-- The refusal, where the button is. -->
+          <TextView
+            android:id="@+id/error"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:background="@drawable/bg_notice"
+            android:padding="@dimen/space_3"
+            android:textColor="@color/stop"
+            android:visibility="gone" />
+
+          <TextView
+            android:id="@+id/submit"
+            style="@style/Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/touch"
+            android:layout_marginTop="@dimen/space_4"
+            android:text="@string/sign_in" />
+
+          <TextView
+            android:id="@+id/toggle"
+            style="@style/Button.Quiet"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="@dimen/space_2"
+            android:text="@string/create_one" />
+        </LinearLayout>
+
+        <!-- Where the account lives and what it is for, said once, quietly. -->
+        <TextView
+          style="@style/Text.Caption"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_6"
+          android:gravity="center"
+          android:text="@string/account_note"
+          android:textSize="12sp" />
+      </LinearLayout>
+    </LinearLayout>
+  </ScrollView>
+
+  <!-- A determinate line while a request is out. It fills or it is not there. -->
+  <View
+    android:id="@+id/progress"
+    android:layout_width="match_parent"
+    android:layout_height="2dp"
+    android:layout_gravity="top"
+    android:background="@color/brand"
+    android:visibility="invisible" />
+</FrameLayout>

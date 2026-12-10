@@ -1,0 +1,551 @@
+name: Release
+
+# The one pipeline. Push a version tag and everything ships together:
+#
+#   git tag v1.4.0 && git push origin v1.4.0
+#
+#   → one GitHub release for that version
+#   → Android APK (per-ABI + universal), versionCode derived from the tag so it
+#     installs straight over any older build with no uninstall
+#   → desktop installers for Linux, Windows and macOS
+#
+# Pull requests run this too, but only the APK and the web build: enough to catch
+# a broken screen without spending 15 minutes per platform on Rust.
+#
+# TEMPORARY: the Tauri desktop matrix (Linux/Windows/macOS installers) is turned
+# off. Three Rust builds plus a per-platform pkg sidecar added ~20 minutes to
+# every tag and were the only thing that ever failed. The desktop source is
+# untouched and `desktop.yml` still exists; set the repository variable
+# DESKTOP_RELEASES=true to bring it back. Mobile + web ship from here meanwhile.
+
+on:
+  push:
+    tags: ['v*']
+  # Pull requests build the APK only, so a broken screen is caught in review
+  # instead of after the tag is pushed. Nothing is published from a PR.
+  pull_request:
+    paths:
+      - 'mobile-native/**'
+      - 'servers.json'
+      - 'defaults.json'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to build (e.g. v1.4.0). Must match an existing tag.
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: write
+
+env:
+  NODE_VERSION: '22'
+  JAVA_VERSION: '17'
+  # The desktop switch is a repository variable, not an env var: `env` is not one
+  # of the contexts a job-level `if:` can read, and using it there makes the whole
+  # workflow invalid. Settings -> Secrets and variables -> Actions -> Variables,
+  # name DESKTOP_RELEASES, value true, brings the three desktop jobs back. Unset
+  # means off.
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Everything cheap runs first, so a broken build never spends 15 minutes on
+  # Rust or an APK nobody can use.
+  # ---------------------------------------------------------------------------
+  verify:
+    name: Check first
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Typecheck and engine checks
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run typecheck
+          npm run smoke
+
+      - name: Android engine tests
+        working-directory: mobile-native/engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      # Cheap, and catches the three resource mistakes that have each cost a
+      # full build cycle: a duplicate string name, a comment containing dashes,
+      # and a layout pointing at a string that does not exist.
+      - name: Android resources
+        run: node mobile-native/scripts/check-resources.mjs
+
+      - name: Android manifest
+        run: node mobile-native/scripts/check-manifest.mjs
+
+  # ---------------------------------------------------------------------------
+  # Android
+  # ---------------------------------------------------------------------------
+  android:
+    name: Android
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Prepare the Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('mobile-native/**/*.gradle', 'mobile-native/gradle/wrapper/gradle-wrapper.properties') }}
+
+      # Version comes from the tag, so every build upgrades the last one:
+      # versionCode 10400 for v1.4.0. No uninstall, ever.
+      - name: Set the version from the tag
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            # A pull request: a throwaway version, high enough that it can be
+            # installed over anything, low enough that it sorts below 0.0.1.
+            TAG="v0.0.0-pr${{ github.run_number }}"
+          fi
+          VERSION="${TAG#v}"
+          MAJOR=$(echo "$VERSION" | cut -d. -f1 | tr -dc '0-9'); MAJOR=${MAJOR:-0}
+          MINOR=$(echo "$VERSION" | cut -d. -f2 | tr -dc '0-9'); MINOR=${MINOR:-0}
+          PATCH=$(echo "$VERSION" | cut -d. -f3 | tr -dc '0-9'); PATCH=${PATCH:-0}
+          CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH + 1 ))
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Building $VERSION (versionCode $CODE)"
+
+      # npm scripts rather than `node scripts/...`: npm puts node_modules/.bin on
+      # PATH, which is what lets `npm pack` find the registry config and mirrors.
+      # Whether a signing key exists decides the rest of the job. GitHub does not
+      # allow secrets in `if:`, so it is computed once here.
+      - name: Check for a signing key
+        env:
+          AFK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$AFK_KEYSTORE_B64" ]; then
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret. Building an unsigned APK."
+          fi
+
+      - name: Fetch the Node runtime
+        working-directory: mobile-native
+        run: npm run node:fetch
+
+      - name: Pack the bot engine
+        working-directory: mobile-native
+        run: npm run engine:pack
+
+      - name: Install engine dependencies
+        working-directory: mobile-native/engine
+        run: npm ci --no-audit --no-fund
+
+      # Secrets cannot appear in an `if:` expression, so the presence of a key is
+      # passed in as an environment flag by the step above it.
+      - name: Decode the signing key
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          AFK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$AFK_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
+
+      - name: Unit tests
+        working-directory: mobile-native
+        run: ./gradlew testReleaseUnitTest --no-daemon --console=plain 2>&1 | tail -20
+
+      - name: Build
+        working-directory: mobile-native
+        env:
+          AFK_VERSION_NAME: ${{ steps.version.outputs.name }}
+          AFK_VERSION_CODE: ${{ steps.version.outputs.code }}
+          AFK_KEYSTORE_FILE: ${{ env.HAS_KEYSTORE == 'true' && format('{0}/release.keystore', github.workspace) || '' }}
+          AFK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AFK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AFK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew assembleRelease --no-daemon --console=plain > /tmp/gradle.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            # The tail, not the "What went wrong" header: aapt and the asset
+            # merger both bury the actual message under generic noise.
+            grep -E "^(e: |error:|Caused by:)|FAILED|Execution failed|> " /tmp/gradle.log \
+              | tail -40 >> "$GITHUB_STEP_SUMMARY" || true
+            tail -160 /tmp/gradle.log
+            exit "$STATUS"
+          fi
+          tail -5 /tmp/gradle.log
+
+      # The log archive is not readable from everywhere, so the failure is
+      # copied into the pull request where it can be read with a plain request.
+      - name: Report the failure
+        if: failure()
+        run: node scripts/ci-report.mjs /tmp/gradle.log "Android build"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Collect the APKs
+        id: apks
+        run: |
+          VERSION="${{ steps.version.outputs.name }}"
+          mkdir -p dist
+          find mobile-native/app/build/outputs/apk/release -name '*.apk' -print0 |
+            while IFS= read -r -d '' apk; do
+              case "$apk" in
+                *universal*) NAME="afk-studio-android-$VERSION-universal.apk" ;;
+                *arm64-v8a*) NAME="afk-studio-android-$VERSION-arm64-v8a.apk" ;;
+                *armeabi-v7a*) NAME="afk-studio-android-$VERSION-armeabi-v7a.apk" ;;
+                *) NAME="afk-studio-android-$VERSION.apk" ;;
+              esac
+              cp "$apk" "dist/$NAME"
+            done
+          ls -lh dist
+          echo "count=$(ls dist | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ steps.version.outputs.name }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # The web build: the React console plus the Node server, which is also how
+  # people run their own host. A tarball, not an installer, because the honest
+  # deployment is "download, npm install, node", and that runs on any Linux box,
+  # a VPS, or a spare PC in the corner.
+  #
+  # No Rust and no Gradle, so this is a minute rather than forty.
+  # ---------------------------------------------------------------------------
+  web:
+    name: Web and self-host bundle
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build the console
+        run: npm --workspace client run build
+
+      - name: Build the server
+        run: npm --workspace server run build
+
+      - name: Pack the self-host bundle
+        id: pack
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            NAME="afk-studio-server-${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.tag }}" ]; then
+            NAME="afk-studio-server-${{ github.event.inputs.tag }}"
+          else
+            NAME="afk-studio-server-0.0.0-pr${{ github.run_number }}"
+          fi
+          mkdir -p "dist/$NAME"
+          cp -r server/dist "dist/$NAME/server"
+          cp -r client/dist "dist/$NAME/public"
+          cp server/package.json "dist/$NAME/package.json"
+          cp docs/SELF-HOSTING.md "dist/$NAME/SELF-HOSTING.md"
+          cp docs/ARTIFACTS.md "dist/$NAME/ARTIFACTS.md"
+          cp README.md "dist/$NAME/README.md"
+          tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+          rm -rf "dist/$NAME"
+          ls -lh dist
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.run_number }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Desktop — the existing matrix, unchanged, but it now always publishes.
+  # ---------------------------------------------------------------------------
+  desktop:
+    name: Desktop (${{ matrix.label }})
+    needs: verify
+    # Three Rust builds plus three pkg sidecars cost ~20 minutes per tag and were
+    # the only thing that ever failed. Off unless the repository variable says
+    # otherwise; see the note in `env` above.
+    if: github.event_name != 'pull_request' && vars.DESKTOP_RELEASES == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: linux
+            packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            label: windows
+            packages: ''
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            label: macos
+            packages: ''
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # libwebkit2gtk is what Tauri draws the app in; the rest is the AppImage
+      # and tray tooling. Missing these is the classic Linux bundler failure.
+      - name: Install Linux packages
+        if: matrix.packages != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.packages }}
+
+      # Must come before the Rust cache, or the cache has no toolchain to hash.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Install Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      # Same tag as the APK, so both apps report one version. `shell: bash` is
+      # not optional: the default shell on a Windows runner is PowerShell, where
+      # `${TAG#v}` is a syntax error and the job dies before it builds anything.
+      - name: Stamp the version
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [ -z "$TAG" ] || [ "${TAG#v}" = "$TAG" ]; then
+            echo "Not a version tag; leaving the manifests alone."
+          else
+            node scripts/set-version.mjs "${TAG#v}"
+          fi
+
+      - name: Generate app icons
+        shell: bash
+        run: node desktop/make-icons.mjs
+
+      - uses: actions/cache@v4
+        with:
+          path: .pkg-cache
+          key: pkg-${{ runner.os }}-node22
+
+      # desktop/sidecar.mjs pins the Node base binary, fetches it first with
+      # retries, and only then packages. pkg's own fallback is to compile Node
+      # from source, which is how a 5-minute step becomes a 45-minute timeout.
+      - name: Bundle the server sidecar
+        shell: bash
+        run: |
+          set -o pipefail
+          node desktop/sidecar.mjs \
+            --target "${{ matrix.target }}" \
+            --out "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${{ runner.os == 'Windows' && '.exe' || '' }}" \
+            2>&1 | tee "${RUNNER_TEMP}/sidecar.log" | tail -25
+        env:
+          PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
+
+      - name: Report the failure
+        if: failure()
+        shell: bash
+        run: node scripts/ci-report.mjs "${RUNNER_TEMP}/sidecar.log" "Desktop build (${{ matrix.label }})"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the app
+        run: npm run build --workspace desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # Installers only. Tauri leaves plain executables in the target folder too
+      # (the app and the sidecar it launches), and those are not installable: the
+      # app's needs the sidecar beside it, and the sidecar alone does nothing
+      # when double-clicked. The MSI/NSIS installers contain both.
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p dist
+          find desktop/src-tauri/target -maxdepth 4 -type f \
+            \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' \
+               -o -name '*.dmg' -o -name '*.tar.gz' \) \
+            -exec cp {} dist/ \;
+          # The three platforms upload into one release, so the names must not
+          # collide and must say which machine they are for.
+          cd dist
+          for file in *; do
+            case "$file" in
+              *"${{ matrix.label }}"*|*"$(echo ${{ matrix.label }} | tr a-z A-Z)"*) continue ;;
+            esac
+            base="${file%.*}"
+            ext="${file##*.}"
+            mv "$file" "${base}-${{ matrix.label }}.${ext}"
+          done
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # The desktop sidecar is the fragile step (it packages a Node binary), and it
+  # is the only one worth checking on every pull request without paying for
+  # three Rust builds. This job is the same command the desktop matrix runs.
+  # ---------------------------------------------------------------------------
+  sidecar:
+    name: Desktop sidecar
+    needs: verify
+    if: github.event_name == 'pull_request' && vars.DESKTOP_RELEASES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      # The same script the release matrix runs, for the same reason: a step that
+      # is only exercised on a tag is a step nobody has run.
+      - name: Check every platform maps to a real base binary
+        run: |
+          for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+                        x86_64-pc-windows-msvc aarch64-pc-windows-msvc \
+                        x86_64-apple-darwin aarch64-apple-darwin; do
+            node desktop/sidecar.mjs --target "$triple" --dry-run --out /tmp/probe
+          done
+      - name: Package the server into one binary
+        run: |
+          set -o pipefail
+          node desktop/sidecar.mjs \
+            --target x86_64-unknown-linux-gnu \
+            --out /tmp/afk-server 2>&1 | tee /tmp/pkg.log | tail -25
+      - name: Report the failure
+        if: failure()
+        run: node scripts/ci-report.mjs /tmp/pkg.log "Desktop sidecar"
+
+  # ---------------------------------------------------------------------------
+  # One release, everything attached, notes written for a person.
+  # ---------------------------------------------------------------------------
+  # `always()` is required here: with the desktop jobs skipped, a plain `needs:`
+  # list would inherit their skipped status and the release would never publish.
+  publish:
+    name: Publish the release
+    needs: [android, web, desktop]
+    if: |
+      always() &&
+      needs.android.result == 'success' &&
+      needs.web.result == 'success' &&
+      (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') &&
+      (github.ref_type == 'tag' || github.event.inputs.tag != '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List what will ship
+        run: ls -lh artifacts
+
+      - name: Set the version
+        id: version
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the notes
+        run: node scripts/release-notes.mjs "${{ steps.version.outputs.name }}" > notes.md
+
+      # Belt and braces: an older artifact set may still contain a stray binary,
+      # and a release page with a 68 MB server executable on it is worse than one
+      # with a stale download.
+      - name: Drop anything that is not an installer
+        run: |
+          find artifacts -type f ! \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' \
+            -o -name '*.AppImage' -o -name '*.msi' -o -name '*.dmg' -o -name '*.tar.gz' \) \
+            -print -delete
+          # And strip them from the previous release, so the download page of the
+          # version people are actually downloading is not the old one.
+          gh release delete-asset "${{ steps.version.outputs.tag }}" afk-server-windows.exe --yes || true
+          gh release delete-asset "${{ steps.version.outputs.tag }}" afk-studio-windows.exe --yes || true
+          ls -lh artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: AFK Studio ${{ steps.version.outputs.name }}
+          body_path: notes.md
+          files: artifacts/*
+          fail_on_unmatched_files: false
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

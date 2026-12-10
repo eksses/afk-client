@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A round ripple, so an icon button does not look like a small rectangle. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/ripple">
+  <item android:id="@android:id/mask">
+    <shape android:shape="oval">
+      <solid android:color="@color/ripple" />
+    </shape>
+  </item>
+</ripple>

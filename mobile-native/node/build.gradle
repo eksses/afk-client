@@ -1,0 +1,67 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+/**
+ * The Node runtime as a library.
+ *
+ * `libnode.so` is fetched by `npm run node:fetch` (it is 60 MB per ABI, so it is
+ * not in git). If it is missing, the build stops with an instruction rather than
+ * a linker error nobody can read.
+ */
+android {
+  namespace 'app.afkstudio.android.node'
+  compileSdk rootProject.ext.compileSdk
+
+  defaultConfig {
+    minSdk rootProject.ext.minSdk
+    ndk {
+      // The only two ABIs the app ships. x86_64 exists for emulators only.
+      abiFilters 'arm64-v8a', 'armeabi-v7a'
+    }
+    externalNativeBuild {
+      cmake {
+        arguments '-DANDROID_STL=c++_shared'
+        cppFlags '-std=c++17'
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+      version '3.22.1'
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+  implementation 'androidx.annotation:annotation:1.9.1'
+}
+
+tasks.register('checkNodeRuntime') {
+  // Pinned, not up-to-date. Otherwise the task is skipped as UP-TO-DATE on the
+  // second build in a fresh container and the missing runtime surfaces as a
+  // confusing CMake error instead of this message.
+  outputs.upToDateWhen { false }
+  doFirst {
+    def so = file("libnode/bin/arm64-v8a/libnode.so")
+    if (!so.exists()) {
+      throw new GradleException(
+        "The Node runtime is missing.\n" +
+        "Run: npm run node:fetch   (from mobile-native/), then build again."
+      )
+    }
+  }
+}
+
+tasks.configureEach { task ->
+  if (task.name.startsWith('configure') || task.name.startsWith('buildCMake')) {
+    task.dependsOn 'checkNodeRuntime'
+  }
+}

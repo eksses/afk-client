@@ -1,0 +1,517 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings — six rows about the phone, one about the account, one about the
+  published file, and the version.
+
+  The previous version had two lists that were really one, a login that could
+  not be found, and a section header over a single row. This is organised by the
+  question a person arrives with, in the order they arrive:
+
+    1. "what is this app allowed to do?"     the two Android permissions
+    2. "who am I signed in as?"              account + servers
+    3. "where does the app get its config?"  the published file
+    4. "what version is this?"               the number
+
+  Rows that are already true stay quiet: an icon, a name, a sentence saying it is
+  fine. A row that needs a decision carries one word, Fix, and goes straight to
+  the one system screen that resolves it. There is no settings page inside this
+  settings page.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/canvas"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/space_1"
+    android:paddingEnd="@dimen/space_4">
+
+    <ImageView
+      android:id="@+id/back"
+      style="@style/Button.Icon"
+      android:background="@drawable/bg_icon_button"
+      android:contentDescription="@string/back"
+      android:src="@drawable/ic_back" />
+
+    <TextView
+      style="@style/Text.Title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/space_1"
+      android:layout_weight="1"
+      android:text="@string/settings" />
+  </LinearLayout>
+
+  <androidx.core.widget.NestedScrollView
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:overScrollMode="never"
+    android:scrollbars="none">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingHorizontal="@dimen/space_5"
+      android:paddingBottom="@dimen/space_8">
+
+      <!-- ============================================================ -->
+      <!-- 1. Keeping bots alive: the two things Android decides.       -->
+      <!-- ============================================================ -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/keeping_it_alive" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical">
+
+        <!-- Battery -->
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_2"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:id="@+id/batteryIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_battery" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/battery_unrestricted"
+              android:textSize="15sp" />
+
+            <TextView
+              android:id="@+id/batteryLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <TextView
+            android:id="@+id/batteryButton"
+            style="@style/Button.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:text="@string/fix"
+            android:textSize="13sp"
+            android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginStart="45dp"
+          android:background="@color/line" />
+
+        <!-- Notifications -->
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_2"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:id="@+id/notificationIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_bell" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/notifications"
+              android:textSize="15sp" />
+
+            <TextView
+              android:id="@+id/notificationLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <TextView
+            android:id="@+id/notificationButton"
+            style="@style/Button.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:text="@string/fix"
+            android:textSize="13sp"
+            android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginStart="45dp"
+          android:background="@color/line" />
+
+        <!-- Start after a reboot -->
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_4"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_refresh" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/start_after_restart"
+              android:textSize="15sp" />
+
+            <TextView
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/start_after_restart_short"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/startOnBoot"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:backgroundTint="@color/brand"
+            android:showText="false" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <!-- ============================================================ -->
+      <!-- 2. Account, and the servers it can be on.                     -->
+      <!-- ============================================================ -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/account_and_servers" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical">
+
+        <!-- Who you are. This is the row that used to be two cards and a form. -->
+        <LinearLayout
+          android:id="@+id/accountRow"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="?attr/selectableItemBackground"
+          android:clickable="true"
+          android:focusable="true"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_2"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_mark" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              android:id="@+id/accountTitle"
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/account"
+              android:textSize="15sp" />
+
+            <TextView
+              android:id="@+id/accountLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="@dimen/space_3"
+            android:contentDescription="@null"
+            android:rotation="180"
+            android:src="@drawable/ic_back" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginStart="45dp"
+          android:background="@color/line" />
+
+        <!-- Where those accounts live. -->
+        <LinearLayout
+          android:id="@+id/serversRow"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="?attr/selectableItemBackground"
+          android:clickable="true"
+          android:focusable="true"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_2"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_cloud" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/servers"
+              android:textSize="15sp" />
+
+            <TextView
+              android:id="@+id/serversLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="@dimen/space_3"
+            android:contentDescription="@null"
+            android:rotation="180"
+            android:src="@drawable/ic_back" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <!-- ============================================================ -->
+      <!-- 3. Where the app is configured from.                          -->
+      <!-- ============================================================ -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/configured_from" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical">
+
+        <LinearLayout
+          android:id="@+id/configRow"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="?attr/selectableItemBackground"
+          android:clickable="true"
+          android:focusable="true"
+          android:gravity="center_vertical"
+          android:minHeight="68dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/space_4"
+          android:paddingTop="@dimen/space_2"
+          android:paddingEnd="@dimen/space_4"
+          android:paddingBottom="@dimen/space_2">
+
+          <ImageView
+            android:id="@+id/configIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_shield" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/configured_from_title"
+              android:textSize="15sp" />
+
+            <TextView
+              android:id="@+id/configLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <TextView
+            android:id="@+id/configCheck"
+            style="@style/Button.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="@dimen/space_2"
+            android:text="@string/check_now"
+            android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- A determinate fill during a check. It moves or it is not there. -->
+        <View
+          android:id="@+id/configProgress"
+          android:layout_width="match_parent"
+          android:layout_height="2dp"
+          android:background="@color/brand"
+          android:visibility="invisible" />
+      </LinearLayout>
+
+      <!-- ============================================================ -->
+      <!-- 4. Data, and the version.                                     -->
+      <!-- ============================================================ -->
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:text="@string/your_data" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:gravity="center_vertical"
+        android:minHeight="68dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_4"
+        android:paddingTop="@dimen/space_2"
+        android:paddingEnd="@dimen/space_2"
+        android:paddingBottom="@dimen/space_2">
+
+        <ImageView
+          android:layout_width="20dp"
+          android:layout_height="20dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_shield" />
+
+        <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/space_3"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+          <TextView
+            style="@style/Text.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stays_on_phone"
+            android:textSize="15sp" />
+
+          <TextView
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stays_on_phone_short"
+            android:textSize="12.5sp" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <TextView
+        android:id="@+id/version"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:gravity="center"
+        android:textSize="11.5sp" />
+    </LinearLayout>
+  </androidx.core.widget.NestedScrollView>
+</LinearLayout>

@@ -1,0 +1,226 @@
+name: Security
+
+# The checks that find problems before a person does.
+#
+#   secrets      every push and pull request: a key must never reach main
+#   dependencies weekly and on manifest changes: known vulnerabilities
+#   code         weekly and on source changes: CodeQL for TypeScript and Kotlin
+#   android      every push: the APK's manifest and merged resources
+#
+# Nothing here blocks a release. That is deliberate: these fail for reasons
+# outside the person writing the code (an advisory published overnight, a new
+# CodeQL query), and a red release from an advisory nobody has fixed yet trains
+# people to ignore the red. The job fails, the alert is raised, and the ordinary
+# pipeline decides whether to ship.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Monday 05:17 UTC. Not on the hour, so it does not queue behind every other
+    # repository doing the same thing at 05:00.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  secrets:
+    name: No secrets in the tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A full history scan, because a key that was committed and then deleted is
+      # still in the history and still a key.
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      # A second, narrower check that does not depend on a third-party action:
+      # this repository holds one kind of secret that matters, the Android
+      # keystore and its passwords, and it must never be a file.
+      - name: No keystores or environment files committed
+        run: |
+          set -euo pipefail
+          found=0
+          while IFS= read -r file; do
+            case "$file" in
+              *.keystore|*.jks|*.p12|*.pfx|.env|.env.*)
+                if [ "$(basename "$file")" != ".env.example" ] && [ -f "$file" ]; then
+                  echo "::error file=$file::A secret file is committed. Remove it from the history, not just the tree."
+                  found=1
+                fi
+                ;;
+            esac
+          done < <(git ls-files)
+          exit "$found"
+
+  # ---------------------------------------------------------------------------
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # Advisory, not a gate. The action needs the repository's dependency graph
+      # to be enabled, and on a repository where it is not it fails for a reason
+      # that has nothing to do with the change under review.
+      - uses: actions/dependency-review-action@v4
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          fail-on-severity: critical
+          comment-summary-in-pr: on-failure
+
+      # This one needs nothing but the network and the lockfile, and it is the
+      # check that actually answers "is there a known vulnerability in what we
+      # ship".
+      - name: Audit production dependencies
+        run: |
+          set -uo pipefail
+          npm audit --omit=dev --audit-level=high || status=$?
+          if [ "${status:-0}" -ne 0 ]; then
+            echo "::warning::Known vulnerabilities at high or above. Not blocking: see docs/PIPELINE.md."
+          fi
+          # Never fail the job here; the summary is the output.
+          echo "### npm audit" >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev 2>&1 | tail -20 >> "$GITHUB_STEP_SUMMARY" || true
+
+      # The Kotlin and Java half, which Dependabot does not read.
+      - name: Android dependencies
+        if: github.event_name != 'pull_request'
+        uses: gradle/actions/dependency-submission@v4
+        with:
+          build-root-directory: mobile-native
+        continue-on-error: true
+
+  # ---------------------------------------------------------------------------
+  code:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build: none
+          # Kotlin is analysed from the Gradle build, which has to compile. The
+          # engine bundle is skipped: CodeQL does not need it and it is 60 MB of
+          # data.
+          - language: java-kotlin
+            build: gradle
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-and-quality
+
+      - uses: actions/setup-java@v4
+        if: matrix.build == 'gradle'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare the Android SDK
+        if: matrix.build == 'gradle'
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Build for analysis
+        if: matrix.build == 'gradle'
+        working-directory: mobile-native
+        run: |
+          chmod +x gradlew
+          # The engine assets are not needed to compile Kotlin; the fetch script
+          # downloads a Node runtime for a packaging step that does not run here.
+          ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain 2>&1 | tail -20
+
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}
+
+  # ---------------------------------------------------------------------------
+  android:
+    name: APK integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare the Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+
+      # The same cheap resource checks the release pipeline runs, so a broken
+      # layout fails here too rather than only in the job that builds the APK.
+      - name: Resources
+        run: node mobile-native/scripts/check-resources.mjs
+
+      - name: Unit tests
+        working-directory: mobile-native
+        run: |
+          chmod +x gradlew
+          ./gradlew testReleaseUnitTest --no-daemon --console=plain 2>&1 | tail -20
+
+      - name: The engine's own tests
+        working-directory: mobile-native/engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      # The manifest is the security surface of an Android app: permissions,
+      # exported components, and what can be launched by another app.
+      - name: What the manifest asks for
+        run: |
+          set -euo pipefail
+          node mobile-native/scripts/check-manifest.mjs > manifest.txt
+          cat manifest.txt
+          {
+            echo "### Android manifest"
+            echo '```'
+            cat manifest.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The source is compiled by the release pipeline on every push, so this
+      # job does not build an APK: it checks the things that pipeline does not
+      # look at, which is what the app is allowed to do and whether it can run in
+      # a JVM test at all.

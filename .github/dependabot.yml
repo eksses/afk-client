@@ -1,0 +1,62 @@
+# Dependencies, kept current on a schedule rather than in a panic.
+#
+# Grouped on purpose: a pull request per patch bump is a pull request nobody
+# reads, and four grouped ones a week is a review a person can actually do.
+#
+# The engine is listed separately because it is the part that runs on the phone:
+# a mineflayer update can change how a bot behaves, so those pull requests carry
+# a label and are not merged by a bot.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Majors are a migration, not an update: they get their own issue.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: npm
+    directory: /mobile-native/engine
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 4
+    labels: [dependencies, android, engine]
+    groups:
+      engine:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: /mobile-native
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 4
+    labels: [dependencies, android]
+    groups:
+      androidx:
+        patterns: ['androidx.*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
