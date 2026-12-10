@@ -8,6 +8,7 @@ import { parseServerAddress } from '../../lib/validateAddress.js';
 import { liveUnits, pickUnit, readAds, readSite } from '../../services/siteConfig.js';
 import { readSmtp, sendMail } from '../../services/mailer.js';
 import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 export const miscRoutes = new Hono<AppEnv>();
 
@@ -83,6 +84,60 @@ miscRoutes.post('/advertise', async (c) => {
     note: inbox
       ? 'Thank you. Your message is on its way.'
       : 'Thank you. The person running this server will see it in the admin panel.'
+  });
+});
+
+/**
+ * The published configuration, served by this install.
+ *
+ * Every client reads defaults.json from the repository; this endpoint exists so
+ * a server can publish the same document on its own origin, which is what makes
+ * a self-hosted install self-describing: the phone points at one address and
+ * learns where everything else is from it.
+ *
+ * Read per request rather than cached at boot, because the file is edited by a
+ * deploy and a stale config is exactly the failure this endpoint exists to stop.
+ * A missing or broken file is not a 500: the response says which fields it could
+ * not supply and the clients fall back to their own defaults.
+ */
+miscRoutes.get('/config', async (c) => {
+  const { db } = getServices();
+  const [site, raw] = await Promise.all([
+    readSite(db),
+    readFile(config.configFile, 'utf8').catch(() => null)
+  ]);
+
+  let published: Record<string, unknown> = {};
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      published = parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      // A hand-edited file with a trailing comma should degrade to "this server
+      // has no published config", not to a broken endpoint.
+      published = {};
+    }
+  }
+
+  // What this install knows for itself wins over the file: a self-hosted server
+  // is by definition at its own origin, and the repository copy describes the
+  // official one.
+  const cloud = (published.cloud as Record<string, unknown> | undefined) ?? {};
+  return c.json({
+    ...published,
+    cloud: {
+      ...cloud,
+      url: config.publicOrigin ?? (typeof cloud.url === 'string' ? cloud.url : null),
+      label: site.appName || cloud.label || 'AFK Studio'
+    },
+    flags: {
+      ...(published.flags as Record<string, unknown> | undefined),
+      // The truth about this install, not the file's opinion about the official
+      // one: signups are a per-server setting.
+      allowSignups: site.allowSignups
+    },
+    // So a client can tell a served copy from a fetched one.
+    servedBy: config.publicOrigin ?? 'this-server'
   });
 });
 

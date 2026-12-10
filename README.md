@@ -303,30 +303,63 @@ npm run build              # fetch Node, pack the engine, assemble the release A
 The APK lands in `mobile-native/android/app/build/outputs/apk/release/`. You do
 not need a toolchain: pushing a `v*` tag builds and publishes it.
 
-### Where the app points
+### One config file, every app
 
-The address of the official server is not compiled into the app. It is read from
-**[`defaults.json`](defaults.json)** in this repository, at runtime, from
-`raw.githubusercontent.com`:
+The address of the official server is not compiled into any app. It is read from
+**[`defaults.json`](defaults.json)** at runtime — by the Android app, the desktop
+app and a self-hosted server alike — so a merged file reaches installs without a
+release.
 
-```json
-"cloud": { "url": "https://afk-studio.vercel.app", "label": "AFK Studio cloud" }
+That one file holds more than an address:
+
+```jsonc
+{
+  "cloud":        { "url": "https://afk-studio.vercel.app" },  // where the official server is
+  "serversUrl":   ".../servers.json",                          // the suggested-server list
+  "labels":       { "phone": "This phone", "official": "Official server" },
+  "links":        { "phoneGuide": "...", "selfHost": "..." },  // every link the app opens
+  "limits":       { "maxBots": 8, "maxSelfBots": 32 },
+  "flags":        { "allowLocalBots": true, "allowSignups": true },
+  "refreshHours": { "config": 48, "servers": 168 }             // how often each is re-read
+}
 ```
 
-Edit that file in a pull request and the next time the app looks, it is pointing
-somewhere else. Change the server, not the app.
+Four rules the readers enforce, because a config that can break an install is
+worse than no config at all:
 
-- The app **re-reads it when the last copy is more than two days old**, not on
-  every launch: a missing network is not a reason to make you wait. You can force
-  a check by tapping the line that says when it was last checked.
-- If GitHub cannot be reached, the app keeps the last copy it fetched, and if it
-  has never fetched one, it uses the copy baked into the build at the time.
-- The address on the Servers screen is **read-only on purpose**. The official
-  server is the same server for everyone; a field there would only be a way to
-  break the app by accident. Your own server goes in its own card, and adding one
-  never signs you out of the official one.
+1. **Every key is optional.** A missing key means the app's own default, so a
+   half-written file can never make a phone behave worse than if it had never
+   fetched one.
+2. **A truncated fetch cannot erase what a phone already has.** If the file comes
+   back missing the address, the last good value is kept: a bad merge costs one
+   refresh cycle, not every install.
+3. **Unknown keys are dropped and values are type-checked.** `"maxBots": "lots"`
+   is 8. A `javascript:` URL is not an address. A key no build knows never
+   reaches the phone.
+4. **The refresh interval is itself in the file.** `refreshHours.config` is 48, so
+   the app re-reads it every two days; `refreshHours.servers` is a week.
+
+Where each app reads it:
+
+| App | Read from | Falls back to |
+| --- | --- | --- |
+| Android | `raw.githubusercontent.com/.../defaults.json` | the copy inside the APK (`mobile-native/engine/assets/defaults.json`) |
+| Desktop | same, at start | the copy inside the installer |
+| Self-hosted server | its own `defaults.json`, served at `GET /api/config` | its environment |
+
+The server serves the file on its own origin, with `cloud.url` rewritten to its
+`PUBLIC_ORIGIN` and `allowSignups` taken from its own settings — a self-hosted
+install describes itself to the clients that point at it.
+
+- The address on the Servers screen is **read-only on purpose**: the official
+  server is the same server for everyone, and a field there would only be a way
+  to break the app by accident. Your own server goes in its own card, and adding
+  one never signs you out of the official one.
+- If GitHub cannot be reached, the app keeps the last copy it fetched. Settings →
+  **Configuration** shows which file, when it was last read, and how often it
+  will be read again, with a **Check** button for the manual case.
 - [`servers.json`](servers.json) holds the suggested Minecraft servers the app
-  offers as starting points. Add entries there by pull request; `"enabled": false`
+  offers as starting points. Add entries by pull request; `"enabled": false`
   hides one without deleting it.
 
 An account is per server. Signing in to the official server and signing in to
@@ -382,7 +415,7 @@ npm run admin:smoke   # the admin API end to end, against a running server
 npm run build         # production bundles
 npm run icons:desktop # regenerate the desktop icon set
 
-cd mobile-native/engine && npm test   # 19 bot-engine tests, no network
+cd mobile-native/engine && npm test   # 24 bot-engine and config tests, no network
 node mobile-native/scripts/check-resources.mjs   # duplicate strings, bad XML
 ```
 
@@ -399,7 +432,7 @@ mobile-native/  Native Android app: the bot engine runs on the phone
 mobile/         Older Capacitor shell, wraps the web app
 install.sh      one-command Linux server installer
 servers.json    Suggested servers, read by the app
-defaults.json   The official server address the app reads at runtime
+defaults.json   The published config every app reads at runtime
 docs/           Artifacts, architecture, self-hosting, deployment, plugins
 ```
 
