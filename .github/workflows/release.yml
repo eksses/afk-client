@@ -521,13 +521,24 @@ jobs:
       - name: Write the notes
         run: node scripts/release-notes.mjs "${{ steps.version.outputs.name }}" > notes.md
 
+      # People install these over the air, so the download page has to let them
+      # check what arrived is what we built. Written before the filter below, and
+      # the filter is told to keep it.
+      - name: Checksum what is shipping
+        run: |
+          cd artifacts
+          rm -f SHA256SUMS
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
       # Belt and braces: an older artifact set may still contain a stray binary,
       # and a release page with a 68 MB server executable on it is worse than one
       # with a stale download.
       - name: Drop anything that is not an installer
         run: |
           find artifacts -type f ! \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' \
-            -o -name '*.AppImage' -o -name '*.msi' -o -name '*.dmg' -o -name '*.tar.gz' \) \
+            -o -name '*.AppImage' -o -name '*.msi' -o -name '*.dmg' -o -name '*.tar.gz' \
+            -o -name 'SHA256SUMS' \) \
             -print -delete
           # And strip them from the previous release, so the download page of the
           # version people are actually downloading is not the old one.
