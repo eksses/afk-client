@@ -1,0 +1,91 @@
+name: Self-hosted install
+
+# Proves install.sh works on a clean Ubuntu machine, not just on the author's
+# laptop. Runs on changes to the script or its work, and can be run by hand.
+#
+# The job installs the app the same way a person would, then checks that the
+# browser app, the API and the admin panel all answer on the installed port.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'install.sh'
+      - 'server/**'
+      - 'client/**'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+    paths:
+      - 'install.sh'
+  workflow_dispatch:
+
+jobs:
+  install:
+    name: Install on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Dry checks
+        run: |
+          bash -n install.sh
+          ./install.sh --help | head -5
+
+      - name: Install unattended
+        # --yes skips the questions; the rest are the flags a real deployment
+        # would pass. Port 4000 is free on a fresh runner.
+        run: |
+          sudo ./install.sh --yes --port 4000 \
+            --title "CI Install" \
+            --admin-email ci@example.com --admin-password "ci-password-123"
+
+      - name: The app answers
+        run: |
+          set -e
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/api/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4000/ | grep -q "<div id=\"root\"" \
+            || curl -fsS http://127.0.0.1:4000/ | grep -qi "<!doctype html"
+          curl -fsS http://127.0.0.1:4000/api/site | grep -q "appName"
+
+      - name: Admin can sign in
+        run: |
+          set -e
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:4000/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-password-123"}' \
+            | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+          test -n "$TOKEN"
+          curl -fsS -H "authorization: Bearer $TOKEN" \
+            http://127.0.0.1:4000/api/admin/overview | grep -q '"users"'
+
+      - name: Deep links serve the app
+        run: |
+          set -e
+          curl -fsS http://127.0.0.1:4000/settings | grep -qi "<!doctype html"
+          curl -fsS http://127.0.0.1:4000/plugins  | grep -qi "<!doctype html"
+
+      - name: The service survives a restart
+        run: |
+          set -e
+          sudo systemctl restart afk-studio
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/api/status >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4000/api/status | grep -q "ok"
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo systemctl status afk-studio --no-pager || true
+          sudo journalctl -u afk-studio -n 80 --no-pager || true

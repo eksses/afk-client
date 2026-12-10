@@ -1,6 +1,38 @@
 node_modules/
+*.tsbuildinfo
+.vite/
 dist/
-.env
+dist-ssr/
+build/
+out/
+target/
+coverage/
+*.log
+
+# Local databases & runtime data (SQLite is created on first launch)
+data/
 *.db
 *.db-journal
-.turbo
+*.db-shm
+*.db-wal
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Capacitor / Tauri generated output
+mobile/android/
+mobile/ios/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# Sidecar binaries are built per platform (npm run sidecar, or CI)
+desktop/src-tauri/binaries/
+# Desktop icons are generated from client/public/icon-512.png
+desktop/src-tauri/icons/

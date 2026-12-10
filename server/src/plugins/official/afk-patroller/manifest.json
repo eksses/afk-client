@@ -1,0 +1,51 @@
+{
+  "slug": "afk-patroller",
+  "name": "AFK Patroller",
+  "version": "1.0.0",
+  "author": "AFK Studio",
+  "description": "Moves the bot in small, human-like bursts so strict servers do not flag a motionless account.",
+  "icon": "footprints",
+  "entry": "index.js",
+  "permissions": ["bot:movement", "bot:events", "ui:slot"],
+  "config": [
+    {
+      "key": "intervalSeconds",
+      "label": "Move every (seconds)",
+      "type": "number",
+      "default": 45,
+      "min": 10,
+      "max": 600,
+      "step": 5
+    },
+    {
+      "key": "mode",
+      "label": "Movement style",
+      "type": "select",
+      "default": "mixed",
+      "options": [
+        { "value": "mixed", "label": "Look and hop" },
+        { "value": "walk", "label": "Short walks" },
+        { "value": "look", "label": "Look around only" }
+      ]
+    },
+    {
+      "key": "stopInCombat",
+      "label": "Stay still when hurt",
+      "type": "boolean",
+      "default": true,
+      "hint": "Avoids looking suspicious during a fight."
+    }
+  ],
+  "ui": [
+    {
+      "id": "patrol",
+      "title": "AFK Patroller",
+      "slot": "bot.page.panel",
+      "icon": "footprints",
+      "actions": [
+        { "name": "step-now", "label": "Step now", "icon": "footprints", "variant": "secondary" },
+        { "name": "toggle", "label": "Pause / resume", "icon": "pause" }
+      ]
+    }
+  ]
+}

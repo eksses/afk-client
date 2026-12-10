@@ -1,0 +1,165 @@
+name: Desktop installers
+
+# Builds the desktop app for Linux, Windows and macOS, and attaches the
+# installers to the GitHub release.
+#
+#   - push a tag like v1.2.0          → builds every platform, keeps artifacts
+#   - push a tag + "Release" below    → also publishes them on the release
+#   - run it by hand (Actions tab)    → artifacts only, for a quick check
+#
+# Two things are slow and cached: the Rust build and the Node sidecar bundle.
+# A first run takes roughly 15 minutes per platform; later runs are about 5.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Attach the installers to a release (needs a tag)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22'
+  RUST_VERSION: 'stable'
+
+jobs:
+  # Fail fast on the cheap checks, before spending 15 minutes on Rust.
+  verify:
+    name: Check the code first
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Engine checks
+        run: npm run smoke
+      - name: Icons can be generated
+        run: node desktop/make-icons.mjs
+
+  build:
+    name: Build for ${{ matrix.label }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: Linux
+            # Tauri's deb/appimage toolchain plus a WebKit the runner ships.
+            packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            label: Windows
+            packages: ''
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            label: macOS
+            packages: ''
+            target: aarch64-apple-darwin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install Linux system packages
+        if: matrix.packages != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.packages }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Install Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Generate app icons
+        run: node desktop/make-icons.mjs
+
+      - name: Cache the sidecar packaging
+        uses: actions/cache@v4
+        with:
+          path: .pkg-cache
+          key: pkg-${{ runner.os }}-node22
+
+      # @yao-pkg/pkg turns the API + bot engine into one binary next to the app,
+      # so a desktop install needs no Node on the user's machine. The target
+      # triple must match what Tauri expects in src-tauri/binaries.
+      - name: Bundle the server sidecar
+        shell: bash
+        run: |
+          npm --workspace server run build
+          EXT=""
+          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
+          npx --yes @yao-pkg/pkg server/dist/index.js \
+            --targets node22-${{ matrix.target }} \
+            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}"
+        env:
+          PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
+
+      - name: Build the app
+        run: npm run build --workspace desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          find desktop/src-tauri/target -maxdepth 4 -type f \
+            \( -name '*.deb' -o -name '*.AppImage' -o -name '*.msi' -o -name '*.exe' -o -name '*.dmg' \) \
+            -exec cp {} artifacts/ \;
+          ls -lh artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afk-studio-${{ matrix.label }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Attach installers to the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,5 @@
+{
+  "name": "AFK Studio Official",
+  "description": "Plugins that ship with the app. Reviewed, permission-scoped, and updated with it.",
+  "plugins": [{ "dir": "health-guard" }, { "dir": "chat-responder" }, { "dir": "afk-patroller" }]
+}

@@ -1,0 +1,62 @@
+{
+  "slug": "chat-responder",
+  "name": "Chat Responder",
+  "version": "1.1.0",
+  "author": "AFK Studio",
+  "description": "Replies when someone says a keyword in chat, counts everything the bot hears, and shows the last few messages on the bot page.",
+  "icon": "messages-square",
+  "entry": "index.js",
+  "permissions": ["bot:chat", "bot:events", "ui:slot", "storage:botKV"],
+  "config": [
+    {
+      "key": "keyword",
+      "label": "Reply when chat contains",
+      "type": "text",
+      "default": "afk",
+      "placeholder": "afk",
+      "hint": "Leave empty to react to every message."
+    },
+    {
+      "key": "reply",
+      "label": "What to say back",
+      "type": "text",
+      "default": "I am away, back soon",
+      "hint": "The player's name is added in front automatically."
+    },
+    {
+      "key": "cooldownSeconds",
+      "label": "Wait between replies",
+      "type": "number",
+      "default": 30,
+      "min": 5,
+      "max": 900,
+      "step": 5
+    },
+    {
+      "key": "countOnly",
+      "label": "Count only, never reply",
+      "type": "boolean",
+      "default": false,
+      "hint": "Useful on servers where talking is not allowed."
+    },
+    {
+      "key": "logRecent",
+      "label": "Show recent messages",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "ui": [
+    {
+      "id": "counter",
+      "title": "Chat Responder",
+      "slot": "bot.page.panel",
+      "icon": "messages-square",
+      "actions": [
+        { "name": "toggle-mute", "label": "Pause / resume", "icon": "pause" },
+        { "name": "send-hello", "label": "Say hello", "icon": "send", "variant": "secondary" },
+        { "name": "clear", "label": "Clear counters", "icon": "eraser" }
+      ]
+    }
+  ]
+}
