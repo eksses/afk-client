@@ -8,7 +8,7 @@
     "sidecar": "node build-sidecar.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
-    "icons": "tauri icon ../client/public/icon-512.png"
+    "icons": "node make-icons.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.5"

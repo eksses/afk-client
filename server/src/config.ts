@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
 
 const env = process.env;
 
@@ -10,6 +11,20 @@ function bool(value: string | undefined, fallback: boolean): boolean {
 }
 
 const dataDir = path.resolve(process.cwd(), env.DATA_DIR ?? 'data');
+
+/**
+ * Where the built client lives. `WEB_DIR` wins; otherwise `./public` (what the
+ * installer produces) and then this repository's client build are tried, so
+ * `npm run build && npm start` also serves the app. Null means "API only".
+ */
+function resolveWebDir(explicit: string | undefined): string | null {
+  if (explicit?.trim()) return path.resolve(process.cwd(), explicit.trim());
+  for (const candidate of ['public', path.join('..', 'client', 'dist')]) {
+    const resolved = path.resolve(process.cwd(), candidate);
+    if (existsSync(path.join(resolved, 'index.html'))) return resolved;
+  }
+  return null;
+}
 
 export const config = {
   port: Number(env.PORT ?? 4000),
@@ -26,6 +41,13 @@ export const config = {
   jwtSecret: env.JWT_SECRET?.trim() || 'dev-only-secret-change-me',
   dataDir,
   dbFile: path.join(dataDir, 'mc-afk.db'),
+
+  /**
+   * A built client to serve from this same process, for self-hosted installs
+   * where one port and one service is the whole point. When this folder exists
+   * the browser app is served from `/` and the API keeps `/api` and `/ws`.
+   */
+  webDir: resolveWebDir(env.WEB_DIR),
 
   /** 'local' (SQLite) or 'cloud' (Neon PostgreSQL + MongoDB). */
   dbModeRequested: (env.DB_MODE ?? '').toLowerCase() === 'cloud' ? 'cloud' : 'local',

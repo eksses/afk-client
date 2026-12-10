@@ -73,7 +73,11 @@ export class BedrockEngine implements BotEngine {
 
     let createClient: (options: object) => BedrockClient;
     try {
-      const mod = (await import('bedrock-protocol')) as unknown as {
+      // Loaded through a variable so TypeScript does not require the module:
+      // Bedrock support is optional and may be absent on a host that could not
+      // build its native dependency.
+      const specifier = 'bedrock-protocol';
+      const mod = (await import(specifier)) as unknown as {
         createClient: (options: object) => BedrockClient;
       };
       createClient = mod.createClient;

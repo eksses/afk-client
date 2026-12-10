@@ -31,3 +31,8 @@ mobile/android/
 mobile/ios/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# Sidecar binaries are built per platform (npm run sidecar, or CI)
+desktop/src-tauri/binaries/
+# Desktop icons are generated from client/public/icon-512.png
+desktop/src-tauri/icons/

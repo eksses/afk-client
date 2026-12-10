@@ -11,7 +11,7 @@ Read the chat and type commands from your phone.
 
 <sub>Java + Bedrock · Windows, macOS, Linux · your data stays on your machine</sub>
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Plugins](#plugins) · [Admin panel](#admin-panel) · [Cloud mode](#keeping-it-online) · [Config](#configuration)
+[Quick start](#quick-start) · [Install on a server](#install-on-a-server) · [How it works](#how-it-works) · [Plugins](#plugins) · [Admin panel](#admin-panel) · [Desktop app](#desktop-app) · [Config](#configuration)
 
 </div>
 
@@ -41,7 +41,7 @@ like a person instead of a statue.
 
 ## Quick start
 
-You need **Node 20.6 or newer**. That is the whole list. No database, no Docker, no account.
+On your own computer you need **Node 20.6 or newer**. That is the whole list. No database, no Docker, no account.
 
 ```bash
 git clone https://github.com/eksses/afk-client.git afk-studio
@@ -62,6 +62,40 @@ account so you can open the settings panel straight away.
 > **No server to test with?** Point a bot at a hostname that does not exist. The
 > card goes *Joining* → *Reconnecting* and the hint says *"That server address could
 > not be found. Check the spelling."* — the whole loop, safely.
+
+## Install on a server
+
+For a real Linux box that should keep running after you close the laptop, one
+command does the whole job:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eksses/afk-client/main/install.sh | sudo bash
+```
+
+It asks five questions, shows a summary, and then installs Node, the app, the
+database, a service that starts on boot, and HTTPS if you give it a domain. Your
+data lives in `/var/lib/afk-studio`, the settings in `/etc/afk-studio`, and
+everything is removed again with `sudo ./install.sh --uninstall`.
+
+```
+? Where should the databases live?
+  1) SQLite — one file, nothing else to run (best for one server)
+  2) Postgres + Mongo — for many users, needs connection strings
+
+? How will people reach it?
+  1) http://203.0.113.10:4000 — quickest, plain HTTP (recommended)
+  2) A domain with automatic HTTPS
+```
+
+Works on Debian, Ubuntu, Fedora, Rocky, AlmaLinux, Arch and Alpine. Unattended
+installs take flags:
+
+```bash
+sudo ./install.sh --yes --domain afk.example.com --email me@example.com
+```
+
+Full guide, including proxies, backups and password recovery:
+[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
 
 ## What pressing Join looks like
 
@@ -236,19 +270,38 @@ Tables are created on first boot. Put Caddy, Nginx or Cloudflare in front so
 
 Full walkthrough, including free database tiers: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Desktop and phone
+## Desktop app
+
+Prebuilt installers are on the [releases page](https://github.com/eksses/afk-client/releases) — `.msi` for
+Windows, `.dmg` for macOS, `.deb` and `.AppImage` for Linux. Every release is
+built by CI on all three platforms from the same commit.
+
+To build it yourself:
 
 ```bash
-# Desktop app (Tauri v2): tray icon, auto-start, bundled engine
+# Tray icon, auto-start, and the API bundled as one binary
+npm run icons:desktop
 cd desktop && npm install && npm run sidecar && npm run build
-
-# Android / iOS (Capacitor)
-npm run build --workspace client
-cd mobile && npm install && npx cap add android && npx cap sync android
 ```
 
 The desktop app keeps bots running after you close the window — it stays in the
-system tray until you quit it.
+system tray until you quit it. Nothing is installed on the user's machine beyond
+the app itself: Node, the API and the bot engine travel inside it.
+
+The pipeline lives in [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml).
+Push a tag like `v1.2.0` and it type-checks, builds all three platforms, and
+attaches the installers to the release. Run it from the Actions tab to get build
+artifacts without publishing anything.
+
+## Phone
+
+Capacitor wraps the same client, so the phone app talks to your server — or to
+`localhost` when both are on the same network.
+
+```bash
+npm run build --workspace client
+cd mobile && npm install && npx cap add android && npx cap sync android
+```
 
 ## Plans
 
@@ -271,6 +324,7 @@ npm run typecheck     # strict TypeScript, server + client
 npm run smoke         # engine and validation checks, no network needed
 npm run admin:smoke   # the admin API end to end, against a running server
 npm run build         # production bundles
+npm run icons:desktop # regenerate the desktop icon set
 ```
 
 CI runs the first two on every push and pull request.
@@ -282,7 +336,8 @@ server/     API, bot engine, plugins, storage      (TypeScript, Node 20+)
 client/     React 19 + Vite + Tailwind app         (installable PWA)
 desktop/    Tauri v2 shell with a bundled engine
 mobile/     Capacitor project for Android and iOS
-docs/       Architecture, deployment, plugin guide
+install.sh  one-command Linux server installer
+docs/       Architecture, self-hosting, deployment, plugins
 ```
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
