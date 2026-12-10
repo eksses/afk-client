@@ -14,6 +14,7 @@ import app.afkstudio.android.bot.Power
 import app.afkstudio.android.bot.Where
 import app.afkstudio.android.databinding.ActivityWelcomeBinding
 import app.afkstudio.android.ui.Chrome
+import app.afkstudio.android.ui.Motion
 
 /**
  * The first thing a new user sees, and the only place the app explains itself.
@@ -43,6 +44,21 @@ class WelcomeActivity : AppCompatActivity() {
         binding = ActivityWelcomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         Chrome.edgeToEdge(this, binding.root)
+
+        // The first screen anyone sees, so it is the one place a staggered
+        // entrance is worth it: the headline, then the reason, then the three
+        // choices, each 40ms after the one above. It reads as an explanation
+        // being laid out rather than a screen loading.
+        listOf(binding.welcomeWhy, binding.setupWhere).forEachIndexed { index, view ->
+            view.alpha = 0f
+            view.translationY = 8f * resources.displayMetrics.density
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(index * 40L)
+                .setDuration(Motion.ENTER)
+                .start()
+        }
 
         binding.pickPhone.setOnClickListener { choose(Where.PHONE) }
         binding.pickCloud.setOnClickListener { choose(Where.CLOUD) }

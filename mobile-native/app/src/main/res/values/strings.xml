@@ -132,6 +132,8 @@
   <!-- Onboarding: the one screen a first-time user sees. -->
   <string name="welcome_title">Bots that keep your server awake</string>
   <string name="welcome_line">Run a Minecraft bot from this phone, from the cloud, or from a machine you control. Pick where to start — you can use all three.</string>
+  <!-- The problem, in one sentence. This is the only explanation in the app. -->
+  <string name="welcome_why">Your server sleeps when nobody is online. A bot counts as someone, so it stays awake — without leaving a PC running all night.</string>
   <string name="setup_keep_alive">Before you start</string>
   <string name="setup_battery_title">Let the bots run in the background</string>
   <string name="setup_battery_line">Android sleeps apps to save power. This one exception keeps a bot connected with the screen off.</string>

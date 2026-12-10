@@ -60,6 +60,17 @@
         android:layout_marginTop="@dimen/space_2"
         android:text="@string/welcome_line" />
 
+      <!-- One line that says what it is for. The rest of the app never
+           explains itself again; this is the only place that does. -->
+      <TextView
+        android:id="@+id/welcomeWhy"
+        style="@style/Text.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:text="@string/welcome_why"
+        android:textSize="14sp" />
+
       <!-- 1. Permission, as one row. Quiet when already granted. -->
       <TextView
         style="@style/Text.Section"
@@ -121,6 +132,7 @@
 
       <!-- 2. Where. Three cards, each one sentence, each with a glyph. -->
       <TextView
+        android:id="@+id/setupWhere"
         style="@style/Text.Section"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
