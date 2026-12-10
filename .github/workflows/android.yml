@@ -137,21 +137,19 @@ jobs:
           ./gradlew assembleRelease --no-daemon --console=plain > /tmp/gradle.log 2>&1
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
-            # The raw log is a separate download; annotations are part of the
-            # check run itself, so a build failure can be read from the API.
-            # Only the "What went wrong" section matters, in chunks.
-            echo "Gradle exited with $STATUS"
-            python3 - <<'PYEOF'
-import os, re
-text = open('/tmp/gradle.log', errors='replace').read()
-marker = text.find('What went wrong')
-body = text[marker:marker + 7000] if marker >= 0 else text[-7000:]
-body = re.sub(r'\x1b\[[0-9;]*m', '', body)
-for index in range(0, min(len(body), 7000), 900):
-    chunk = body[index:index + 900].replace('\n', ' | ')
-    print(f"::error::{chunk}")
-PYEOF
-            tail -25 /tmp/gradle.log
+            # Run logs are a separate download; annotations travel with the check
+            # run, so print the failing section as ::error:: lines instead. This
+            # keeps a build failure readable from the API without the archive.
+            node -e '
+              const fs = require("node:fs");
+              const text = fs.readFileSync("/tmp/gradle.log", "utf8");
+              const at = text.lastIndexOf("What went wrong");
+              const body = (at >= 0 ? text.slice(at) : text.slice(-6000)).replace(/\\u001b\\[[0-9;]*m/g, "");
+              for (let i = 0; i < Math.min(body.length, 6000); i += 800) {
+                console.log("::error::" + body.slice(i, i + 800).replace(/\\n/g, " | "));
+              }
+            '
+            tail -30 /tmp/gradle.log
             exit "$STATUS"
           fi
           tail -5 /tmp/gradle.log
