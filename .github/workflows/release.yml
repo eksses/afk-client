@@ -184,8 +184,11 @@ jobs:
           ./gradlew assembleRelease --no-daemon --console=plain > /tmp/gradle.log 2>&1
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
-            node scripts/gradle-failure-note.mjs /tmp/gradle.log >> "$GITHUB_STEP_SUMMARY"
-            tail -130 /tmp/gradle.log
+            # The tail, not the "What went wrong" header: aapt and the asset
+            # merger both bury the actual message under generic noise.
+            grep -E "^(e: |error:|Caused by:)|FAILED|Execution failed|> " /tmp/gradle.log \
+              | tail -40 >> "$GITHUB_STEP_SUMMARY" || true
+            tail -160 /tmp/gradle.log
             exit "$STATUS"
           fi
           tail -5 /tmp/gradle.log

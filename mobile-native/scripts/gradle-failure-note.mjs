@@ -24,7 +24,7 @@ const lines = log.split('\n');
 const errors = [];
 for (let i = 0; i < lines.length; i += 1) {
   const line = lines[i];
-  if (/^e: |^\s*e: |error:|FAILURE: Build failed|Caused by:|^> Task .* FAILED/.test(line)) {
+  if (/^e: |^\s*e: |error:|FAILURE: Build failed|Caused by:|^> Task .* FAILED|Execution failed for task/.test(line)) {
     errors.push(line.trim());
     // Kotlin and javac both put the explanation on the following lines.
     for (let j = i + 1; j < Math.min(i + 6, lines.length); j += 1) {
