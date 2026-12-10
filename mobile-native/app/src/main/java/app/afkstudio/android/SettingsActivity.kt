@@ -1,8 +1,8 @@
 package app.afkstudio.android
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
+import android.text.format.DateUtils
 import android.view.View
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -12,33 +12,36 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.afkstudio.android.bot.BotStore
 import app.afkstudio.android.bot.Bots
+import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.bot.Power
 import app.afkstudio.android.databinding.ActivitySettingsBinding
 import app.afkstudio.android.ui.Chrome
-import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.ui.Motion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import android.text.format.DateUtils
 
 /**
- * Settings: the two decisions Android makes for you, and a way into servers.
+ * Settings — what the app is allowed to do, who you are, and where it is
+ * configured from.
  *
- * Deliberately short. There is no "cloud address" field here any more: servers
- * have their own screen, because the official one is published and read-only and
- * a field for it was an invitation to break the app.
+ * The order is the order people arrive in. The two Android permissions come
+ * first because they are the only rows here that change whether a bot survives
+ * the night; everything after them is identity and information.
  *
- * A row that is already true is quiet: an icon, its name, a sentence that says it
- * is fine. A row that needs a decision says so in one word next to it — "Fix" —
- * and tapping it goes straight to the one Android screen that resolves it.
+ * There is no login form on this screen any more. The account has a screen of
+ * its own ([AccountActivity]) and this is just the row that opens it, carrying
+ * enough state to answer "am I signed in?" at a glance. That was the specific
+ * thing wrong with the old page: a login you had to already know about, two
+ * levels into a settings screen, under a heading about servers.
  */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
+    private val store: BotStore by viewModels()
 
     /** The pending "did the check answer?" timeout, so two taps cannot race. */
-    private var checkJob: kotlinx.coroutines.Job? = null
-    private val store: BotStore by viewModels()
+    private var checkJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,14 +50,25 @@ class SettingsActivity : AppCompatActivity() {
         Chrome.edgeToEdge(this, binding.root)
 
         binding.back.setOnClickListener { finish() }
-        binding.batteryButton.setOnClickListener { Power.openBatterySettings(this) }
-        binding.notificationButton.setOnClickListener { Power.openNotificationSettings(this) }
-        binding.configRow.setOnClickListener { checkConfig() }
-
+        binding.batteryButton.setOnClickListener {
+            Chrome.tick(this)
+            Power.openBatterySettings(this)
+        }
+        binding.notificationButton.setOnClickListener {
+            Chrome.tick(this)
+            Power.openNotificationSettings(this)
+        }
+        binding.accountRow.setOnClickListener {
+            Chrome.tick(this)
+            // The server the person is most likely to mean: the one in use.
+            val server = store.state.value.cloud.activeServer
+            AccountActivity.open(this, server)
+        }
         binding.serversRow.setOnClickListener {
             Chrome.tick(this)
             startActivity(Intent(this, ServersActivity::class.java))
         }
+        binding.configRow.setOnClickListener { checkConfig() }
 
         binding.startOnBoot.isChecked = Bots.startOnBoot(this)
         binding.startOnBoot.setOnCheckedChangeListener { _, checked ->
@@ -73,9 +87,11 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        Motion.enter(binding.configRow, from = 10f)
         refreshSystemRows()
-        app.afkstudio.android.bot.EngineLink.hello()
+        // Rows that describe another screen can be stale if it changed behind
+        // this one, so ask the engine rather than trusting the last event.
+        EngineLink.hello()
+        Motion.enter(binding.accountRow, from = 6f)
     }
 
     /** Battery and notification rows: quiet when true, "Fix" when not. */
@@ -97,75 +113,86 @@ class SettingsActivity : AppCompatActivity() {
      * Read the published file again, now.
      *
      * This is the visible half of "the app is configured from a repository": the
-     * row says which file, when it was last read, and how often it is read; the
-     * Check button is the manual override. It reports the outcome in the same
-     * line rather than a toast, so the answer is where the question was.
+     * row names the file, says when it was last read and how often it will be
+     * read again, and Check is the manual override. The outcome replaces the same
+     * line, so the answer is where the question was rather than in a toast.
      *
-     * The progress bar is determinate because the request has a timeout: it
-     * fills on a short schedule and is removed when the answer arrives. Nothing
-     * spins.
+     * The engine answers with a `defaults` event when it succeeds and stays quiet
+     * when it cannot reach the repository, so the timeout is the failure path
+     * rather than a guess at the latency.
      */
     private fun checkConfig() {
-        Chrome.tick(this)
+        if (!binding.configCheck.isEnabled) return
+        Chrome.press(binding.configRow)
         binding.configCheck.isEnabled = false
         binding.configCheck.setText(R.string.config_checking)
-        val done = { message: Int ->
-            checkJob?.cancel()
-            binding.configCheck.isEnabled = true
-            binding.configCheck.setText(R.string.check_now)
-            binding.configLine.setText(message)
-            Motion.fill(binding.configProgress, 0f)
-        }
-        Motion.fill(binding.configProgress, 0.45f)
-        // The engine answers with a 'defaults' event when it succeeds; if it
-        // cannot reach the repository it stays silent and keeps the last copy.
-        // So the timeout is the failure path, not a guess at the latency.
+        binding.configProgress.visibility = View.VISIBLE
+        Motion.fill(binding.configProgress, 0.6f)
+
         checkJob?.cancel()
         checkJob = lifecycleScope.launch {
             delay(6_000)
-            if (binding.configCheck.isEnabled) return@launch
-            done(R.string.config_failed)
+            finishCheck(getString(R.string.config_failed))
         }
         EngineLink.refreshDefaults()
     }
 
+    private fun finishCheck(message: CharSequence) {
+        checkJob?.cancel()
+        binding.configCheck.isEnabled = true
+        binding.configCheck.setText(R.string.check_now)
+        binding.configLine.text = message
+        binding.configProgress.visibility = View.INVISIBLE
+        Motion.fill(binding.configProgress, 0f)
+    }
+
     private fun render(ui: BotStore.Ui) {
-        val defaults = ui.defaults
-        val lastRead = defaults.checkedAt?.let { relative(it) }
-        binding.configLine.text = if (lastRead == null) {
-            getString(R.string.config_never)
-        } else {
-            getString(R.string.config_line, lastRead, defaults.refreshHours.config)
-        }
-        // One line that answers "am I connected anywhere?" without opening it.
         val cloud = ui.cloud
-        val parts = buildList {
-            if (cloud.officialSignedIn) add(getString(R.string.official_server))
-            if (cloud.selfSignedIn) add(getString(R.string.my_server))
+        val defaults = ui.defaults
+
+        // --- account -------------------------------------------------------
+        val signedIn = cloud.officialSignedIn || cloud.selfSignedIn
+        binding.accountTitle.setText(
+            if (signedIn) R.string.account else R.string.sign_in
+        )
+        binding.accountLine.text = when {
+            cloud.officialSignedIn && cloud.selfSignedIn ->
+                getString(R.string.account_on_both, cloud.email ?: "", cloud.selfEmail ?: "")
+            cloud.officialSignedIn -> getString(R.string.account_on_official, cloud.email ?: "")
+            cloud.selfSignedIn -> getString(R.string.account_on_self, cloud.selfEmail ?: "")
+            else -> getString(R.string.account_signed_out)
         }
-        // A read that just happened replaces "last read" with the outcome, and
-        // cancels the timeout that was waiting to call it a failure.
-        if (defaults.fetchedFromRepo && !binding.configCheck.isEnabled) {
-            checkJob?.cancel()
-            binding.configCheck.isEnabled = true
-            binding.configCheck.setText(R.string.check_now)
-            binding.configLine.text = getString(R.string.config_checked)
-            Motion.fill(binding.configProgress, 0f)
-        }
+
+        // --- servers -------------------------------------------------------
         binding.serversLine.text = when {
-            parts.isEmpty() -> getString(R.string.empty_cloud_signin_line)
-            else -> getString(R.string.signed_in_as, parts.joinToString(", "))
+            cloud.selfHostUrl != null -> getString(R.string.servers_line_both)
+            else -> getString(R.string.servers_line_official)
+        }
+
+        // --- config --------------------------------------------------------
+        val lastRead = defaults.checkedAt?.let { relative(it) }
+        if (binding.configCheck.isEnabled) {
+            binding.configLine.text = if (lastRead == null) {
+                getString(R.string.config_never)
+            } else {
+                getString(R.string.config_line, lastRead, defaults.refreshHours.config)
+            }
+        }
+        // A read that just happened cancels the timeout that was waiting to call
+        // it a failure, and says so in the same line.
+        if (defaults.fetchedFromRepo && !binding.configCheck.isEnabled) {
+            finishCheck(getString(R.string.config_checked))
         }
     }
 
     /** "4 hours ago", "just now": the same wording the servers screen uses. */
     private fun relative(stamp: String): String {
         val at = runCatching { java.time.Instant.parse(stamp).toEpochMilli() }.getOrNull()
-        return if (at == null) {
-            "recently"
-        } else {
-            DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                .toString().lowercase()
-        }
+            ?: return getString(R.string.config_never)
+        return DateUtils.getRelativeTimeSpanString(
+            at,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS
+        ).toString().lowercase()
     }
 }

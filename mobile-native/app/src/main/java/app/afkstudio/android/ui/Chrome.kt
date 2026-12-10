@@ -39,6 +39,30 @@ object Chrome {
         }
     }
 
+    /** Put the keyboard away. Safe when no field has focus. */
+    fun hideKeyboard(activity: Activity) {
+        val view = activity.currentFocus ?: return
+        val manager = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager ?: return
+        manager.hideSoftInputFromWindow(view.windowToken, 0)
+        view.clearFocus()
+    }
+
+    /**
+     * Ask for the keyboard on a field that was just focused.
+     *
+     * Delayed by one frame: a request made in the same pass as a focus change is
+     * dropped on several versions of Android, and the field stays focused with
+     * no keyboard — which looks like a screen that will not accept typing.
+     */
+    fun showKeyboard(activity: Activity, view: View) {
+        view.postDelayed({
+            val manager = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager ?: return@postDelayed
+            manager.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, 120)
+    }
+
     /**
      * Press feedback that is felt before it is seen.
      *

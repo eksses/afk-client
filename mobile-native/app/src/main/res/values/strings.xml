@@ -98,7 +98,6 @@
   <string name="email">Email or username</string>
   <string name="password">Password</string>
   <string name="sign_in">Sign in</string>
-  <string name="signing_in">Signing in…</string>
   <string name="sign_out">Sign out</string>
   <string name="signed_in">Signed in</string>
   <string name="your_data">Your data</string>
@@ -204,4 +203,46 @@
   <string name="edition_java_hint">PC, Mac, Linux. A port like :25565 or none at all.</string>
   <string name="edition_bedrock_hint">Phone, console, Windows. Usually port 19132.</string>
   <string name="bedrock_needs_server">Bedrock bots run on a server, not on this phone.</string>
+  <!-- Account: one form, two ways in. -->
+  <string name="account">Account</string>
+  <string name="account_hint">Signed in as %1$s</string>
+  <string name="account_signed_out">Not signed in</string>
+  <string name="account_server">This account is on</string>
+  <string name="sign_in_title">Sign in</string>
+  <string name="sign_in_line">Your bots keep running on the server while this phone is off.</string>
+  <string name="sign_up_title">Create an account</string>
+  <string name="sign_up_line">A name, an email and a password. That is the whole form.</string>
+  <string name="create_one">Create an account instead</string>
+  <string name="have_one">I already have an account</string>
+  <string name="email_or_username">Email or username</string>
+  <string name="show">Show</string>
+  <string name="hide">Hide</string>
+  <string name="password_hint_short">At least 8 characters.</string>
+  <string name="account_scope_official">Official server · %1$s</string>
+  <string name="account_scope_self">Your server · %1$s</string>
+  <string name="account_scope_none">Add your own server address in Servers first.</string>
+  <string name="account_closed">This server is not taking new accounts.</string>
+  <string name="account_note">Passwords are never stored on this phone. Only the session is, so signing in again on the next phone needs the password again.</string>
+  <string name="sign_out_note">Signing out stops this phone from reaching the server. Bots keep running there.</string>
+  <string name="creating">Creating…</string>
+  <!-- Account validation: the same words the server uses. -->
+  <string name="err_email_empty">Enter your email or username.</string>
+  <string name="err_password_empty">Enter your password.</string>
+  <string name="err_password_short">Use at least 8 characters.</string>
+  <string name="err_no_answer">No answer from the server. Check the connection and try again.</string>
+  <!-- Servers: addresses only, the forms live on Account. -->
+  <string name="servers_line">Where a bot can run. One address is published and fixed; the other is yours.</string>
+  <string name="servers_note">An account belongs to one server. Signing in to yours does not touch the official one, and neither can be edited into the other.</string>
+  <string name="how_to_host">How to host</string>
+  <string name="account_line_signed_in">Signed in as %1$s</string>
+  <string name="account_line_signed_out">Not signed in · tap to sign in</string>
+  <string name="account_line_no_address">Add an address first</string>
+  <string name="add_address">Add an address</string>
+  <string name="update_address">Update address</string>
+  <string name="account_and_servers">Account and servers</string>
+  <string name="account_on_official">Signed in on the official server · %1$s</string>
+  <string name="account_on_self">Signed in on your server · %1$s</string>
+  <string name="account_on_both">Official %1$s · your server %2$s</string>
+  <string name="servers_line_both">Official server and your own</string>
+  <string name="servers_line_official">Official server only · add your own</string>
 </resources>

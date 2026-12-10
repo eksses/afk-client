@@ -27,7 +27,22 @@ class BotStore : ViewModel() {
         val defaults: Defaults = Defaults(),
         val logs: Map<String, List<LogLine>> = emptyMap(),
         val chats: Map<String, List<ChatLine>> = emptyMap(),
-        val notice: String? = null
+        val notice: String? = null,
+        /**
+         * The last thing a server said when it refused something, and which
+         * form it belongs to. Set by a `problem` event, cleared when the form
+         * is submitted again.
+         */
+        val problem: Problem? = null,
+        /**
+         * What each server said about itself: whether it is taking new accounts,
+         * its name, its support address. Keyed by server.
+         *
+         * Absent is not "closed": an unreachable server leaves its entry out,
+         * and the form stays open, because that is the failure that cannot lock
+         * somebody out of an account they already have.
+         */
+        val serverInfo: Map<String, Map<String, Any?>> = emptyMap()
     ) {
         val phoneOnline: Int get() = bots.count { it.status == Status.ONLINE }
         val phoneRunning: Int get() = bots.count { it.isRunning }
@@ -36,6 +51,18 @@ class BotStore : ViewModel() {
     val state: StateFlow<Ui> get() = Shared.state
 
     fun dismissNotice() = Shared.dismissNotice()
+
+    /** A refusal: sign-in, sign-up, or a request the server would not accept. */
+    data class Problem(
+        val server: String,
+        val action: String,
+        val message: String,
+        /** Bumped on every problem, so two identical refusals both register. */
+        val nonce: Long = System.nanoTime()
+    )
+
+    /** Clear a form's error when the person starts again. */
+    fun clearProblem() = Shared.clearProblem()
 
     /** Kept for symmetry with the other stores; the shared one never closes. */
     fun release() = Unit
@@ -52,6 +79,12 @@ class BotStore : ViewModel() {
 
         fun dismissNotice() {
             stateFlow.value = stateFlow.value.copy(notice = null)
+        }
+
+        fun clearProblem() {
+            if (stateFlow.value.problem != null) {
+                stateFlow.value = stateFlow.value.copy(problem = null)
+            }
         }
 
         fun release() {
@@ -72,6 +105,31 @@ class BotStore : ViewModel() {
                 )
 
                 "bots" -> current.copy(bots = Json.bots(event.optJSONArray("bots"), Where.PHONE))
+
+                "serverInfo" -> {
+                    val which = event.optString("server").ifEmpty { "official" }
+                    val facts = event.optJSONObject("info")
+                    if (facts == null) {
+                        current
+                    } else {
+                        val map = mutableMapOf<String, Any?>()
+                        for (key in facts.keys()) {
+                            when (val value = facts.opt(key)) {
+                                is Boolean, is Number, is String -> map[key] = value
+                                JSONObject.NULL -> Unit
+                            }
+                        }
+                        current.copy(serverInfo = current.serverInfo + (which to map))
+                    }
+                }
+
+                "problem" -> current.copy(
+                    problem = Problem(
+                        server = event.optString("server").ifEmpty { "official" },
+                        action = event.optString("action").ifEmpty { "signIn" },
+                        message = event.optString("message").ifEmpty { "The server refused that." }
+                    )
+                )
 
                 "status" -> {
                     val bot = event.optJSONObject("bot") ?: return

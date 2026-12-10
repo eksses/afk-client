@@ -17,31 +17,32 @@ import app.afkstudio.android.bot.CloudState
 import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.databinding.ActivityServersBinding
 import app.afkstudio.android.ui.Chrome
+import app.afkstudio.android.ui.Motion
 import kotlinx.coroutines.launch
 
 /**
- * Servers: the two places a bot can live that are not this phone.
+ * Servers — the two addresses a bot can live at that are not this phone.
  *
- * The screen exists because "where does the cloud address come from?" is a fair
- * question and the answer should not be a mystery. The official card shows the
- * address, says it is published in this repository, and shows when it was last
- * checked. It is not editable, and the card says why: a mistyped address would
- * look exactly like the app being broken.
+ * One job: where the servers are. Not who you are on them. The sign-in forms
+ * used to live here, sharing a screen and a title with the address fields, which
+ * made both harder to find and gave "Servers" two meanings. They are on
+ * [AccountActivity] now, and each card has one row that says who is signed in and
+ * opens it.
  *
- * The second card is the person's own server, and it is deliberately the same
- * shape as the first — an address and an account — because that is all the
- * difference there is.
+ * The official address is shown as text, never as a field. It is published in
+ * [`defaults.json`](../defaults.json), it is the same for everybody, and it is
+ * refreshed on a schedule: a field for it would only be a way to break the app in
+ * a way that looks like the app's fault.
  */
 class ServersActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityServersBinding
     private val store: BotStore by viewModels()
 
-    /** Which card the app should open scrolled to and focused. */
+    /** Which card the app should open focused: "self" from onboarding, or null. */
     private var focus: String? = null
 
-    /** Whether the official card is in "create account" mode rather than "sign in". */
-    private var signingUp = false
+    /** The field is a field, so track whether what it holds came from the engine. */
     private var selfUrlEdited = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,59 +55,48 @@ class ServersActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener { finish() }
 
-        // Official: one form, two modes. The extra field for a name is the only
-        // difference, and it stays hidden until it is needed.
-        binding.officialPrimary.setOnClickListener { submitOfficial() }
-        binding.officialToggle.setOnClickListener { toggleMode() }
-        binding.officialSignOut.setOnClickListener {
-            Chrome.tick(this)
-            EngineLink.signOut("official")
-            binding.officialPassword.setText("")
-        }
-        binding.officialPassword.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
-                submitOfficial()
-                true
-            } else {
-                false
-            }
-        }
-
-        // Checking the address is a deliberate act, so it is a tap on the line
-        // that says when it was last checked, not something hidden in a menu.
+        // Checking the published address is a deliberate act: a tap on the line
+        // that says when it was last checked, not something in a menu.
         binding.officialFresh.setOnClickListener {
             Chrome.tick(this)
             EngineLink.refreshDefaults()
             binding.officialFresh.setText(R.string.cloud_tap_to_check)
         }
 
-        // Own server: save the address, then sign in to it.
+        binding.officialAccount.setOnClickListener {
+            Chrome.tick(this)
+            AccountActivity.open(this, "official")
+        }
+
         binding.selfUrl.doAfterTextChanged { selfUrlEdited = true }
         binding.selfSave.setOnClickListener {
             val url = binding.selfUrl.text?.toString()?.trim().orEmpty()
-            if (url.isNotEmpty()) {
-                Chrome.tick(this)
-                EngineLink.setSelfHost(url)
+            if (url.isEmpty()) {
+                binding.selfUrl.requestFocus()
+                return@setOnClickListener
             }
-        }
-        binding.selfPrimary.setOnClickListener { submitSelf() }
-        binding.selfPassword.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
-                submitSelf()
-                true
-            } else {
-                false
-            }
-        }
-        binding.selfSignOut.setOnClickListener {
-            Chrome.tick(this)
-            EngineLink.signOut("self")
+            Chrome.press(binding.selfSave)
+            EngineLink.setSelfHost(url)
+            // The keyboard was only there to type an address; take it away.
+            Chrome.hideKeyboard(this)
         }
 
-        // Where to get one, and the exact command, in the README.
+        binding.selfAccount.setOnClickListener {
+            if (store.state.value.cloud.selfHostUrl.isNullOrBlank()) {
+                // Nothing to sign in to yet: the address is the first step, and
+                // the field is right above this row.
+                Chrome.tick(this)
+                binding.selfUrl.requestFocus()
+                return@setOnClickListener
+            }
+            Chrome.tick(this)
+            AccountActivity.open(this, "self")
+        }
+
         binding.selfHelp.setOnClickListener {
+            Chrome.tick(this)
             val link = store.state.value.defaults.links["selfHost"]
-                ?: "https://github.com/eksses/afk-client#self-hosting"
+                ?: "https://github.com/eksses/afk-client/blob/main/docs/SELF-HOSTING.md"
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
         }
 
@@ -123,131 +113,80 @@ class ServersActivity : AppCompatActivity() {
         EngineLink.cloudBots()
         if (focus == "self") {
             binding.selfUrl.requestFocus()
+            Chrome.showKeyboard(this, binding.selfUrl)
+            focus = null
         }
-    }
-
-    private fun toggleMode() {
-        signingUp = !signingUp
-        binding.officialName.visibility = if (signingUp) View.VISIBLE else View.GONE
-        binding.officialPrimary.setText(if (signingUp) R.string.create_account else R.string.sign_in)
-        binding.officialToggle.setText(
-            if (signingUp) R.string.sign_in_instead else R.string.sign_up_instead
-        )
-        if (signingUp) binding.officialName.requestFocus()
-        Chrome.tick(this)
-    }
-
-    private fun submitOfficial() {
-        val email = binding.officialEmail.text?.toString()?.trim().orEmpty()
-        val password = binding.officialPassword.text?.toString().orEmpty()
-        val name = binding.officialName.text?.toString()?.trim().orEmpty()
-        if (email.isEmpty() || (signingUp && password.length < 8) || (!signingUp && password.isEmpty())) {
-            val target = if (email.isEmpty()) binding.officialEmail else binding.officialPassword
-            target.requestFocus()
-            binding.officialSource.setText(R.string.err_signup_fields)
-            return
-        }
-        Chrome.tick(this)
-        if (signingUp) {
-            EngineLink.signUp("official", email, password, name.ifEmpty { email.substringBefore('@') })
-        } else {
-            EngineLink.signIn("official", email, password)
-        }
-        binding.officialPassword.setText("")
-    }
-
-    private fun submitSelf() {
-        val url = binding.selfUrl.text?.toString()?.trim().orEmpty()
-        val email = binding.selfEmail.text?.toString()?.trim().orEmpty()
-        val password = binding.selfPassword.text?.toString().orEmpty()
-        if (url.isEmpty()) {
-            binding.selfUrl.requestFocus()
-            return
-        }
-        if (email.isEmpty() || password.isEmpty()) {
-            (if (email.isEmpty()) binding.selfEmail else binding.selfPassword).requestFocus()
-            return
-        }
-        Chrome.tick(this)
-        // Save first: the sign-in goes to whichever address is stored.
-        EngineLink.setSelfHost(url)
-        EngineLink.signIn("self", email, password)
-        binding.selfPassword.setText("")
+        Motion.enter(binding.officialCard, from = 8f)
     }
 
     private fun render(ui: BotStore.Ui) {
         val cloud: CloudState = ui.cloud
 
-        // --- official ------------------------------------------------------
+        // --- the published server ------------------------------------------
         val official = cloud.officialUrl ?: ui.defaults.cloudUrl
         binding.officialUrl.text = official ?: getString(R.string.cloud_tap_to_check)
         binding.officialBadge.visibility =
             if (cloud.activeServer == "official") View.VISIBLE else View.GONE
-
-        // Where the address came from, honestly: the engine says whether the
-        // last read was a fetch or the copy on disk.
         binding.officialSource.setText(
             if (ui.defaults.fetchedFromRepo) R.string.official_server_source else R.string.cloud_shipped
         )
-        binding.officialFresh.setText(freshness(ui.defaults.checkedAt, ui.defaults.fetchedFromRepo))
+        binding.officialFresh.setText(freshness(ui.defaults.checkedAt))
 
-        binding.officialSignedOut.visibility = if (cloud.officialSignedIn) View.GONE else View.VISIBLE
-        binding.officialSignedIn.visibility = if (cloud.officialSignedIn) View.VISIBLE else View.GONE
-        binding.officialAs.text = getString(R.string.signed_in_as, cloud.email ?: official.orEmpty())
+        // One row that answers "am I signed in here?" without opening anything.
+        binding.officialAccountTitle.setText(
+            if (cloud.officialSignedIn) R.string.account else R.string.sign_in
+        )
+        binding.officialAccountLine.text = when {
+            cloud.officialSignedIn -> getString(R.string.account_line_signed_in, cloud.email ?: "")
+            else -> getString(R.string.account_line_signed_out)
+        }
 
-        // --- own server ----------------------------------------------------
+        // --- the person's own server ---------------------------------------
         val self = cloud.selfHostUrl
         if (!selfUrlEdited && binding.selfUrl.text?.toString() != self.orEmpty()) {
+            // Only write into the field when it has not been touched: overwriting
+            // what somebody is halfway through typing is the classic form bug.
             binding.selfUrl.setText(self.orEmpty())
         }
         binding.selfBadge.visibility = if (cloud.activeServer == "self") View.VISIBLE else View.GONE
-        binding.selfSave.setText(if (self.isNullOrEmpty()) R.string.my_server_add else R.string.my_server_change)
+        binding.selfSave.setText(if (self.isNullOrEmpty()) R.string.my_server_add else R.string.update_address)
 
-        // Signing in to a server that has no address is not a thing to offer.
-        val selfReady = !self.isNullOrEmpty()
-        binding.selfPrimary.isEnabled = selfReady
-        binding.selfPrimary.alpha = if (selfReady) 1f else 0.4f
-        listOf(binding.selfEmail, binding.selfPassword).forEach {
-            it.isEnabled = selfReady
+        val ready = !self.isNullOrEmpty()
+        binding.selfAccount.isEnabled = true
+        binding.selfAccount.alpha = if (ready) 1f else 0.75f
+        binding.selfAccountTitle.setText(
+            when {
+                !ready -> R.string.add_address
+                cloud.selfSignedIn -> R.string.account
+                else -> R.string.sign_in
+            }
+        )
+        binding.selfAccountLine.text = when {
+            !ready -> getString(R.string.account_line_no_address)
+            cloud.selfSignedIn -> getString(R.string.account_line_signed_in, cloud.selfEmail ?: "")
+            else -> getString(R.string.account_line_signed_out)
         }
-
-        binding.selfSignedIn.visibility = if (cloud.selfSignedIn) View.VISIBLE else View.GONE
-        binding.selfAs.text = getString(R.string.signed_in_as, cloud.selfEmail ?: "")
-
-        // Once signed in, the form is noise: who it is and a way out is enough.
-        val showSelfForm = !cloud.selfSignedIn
-        binding.selfEmail.visibility = if (showSelfForm) View.VISIBLE else View.GONE
-        binding.selfPassword.visibility = if (showSelfForm) View.VISIBLE else View.GONE
-        binding.selfPrimary.visibility = if (showSelfForm) View.VISIBLE else View.GONE
     }
 
     /**
-     * "Checked just now", or "checked 4 hours ago". A relative time is more
-     * useful than a timestamp: what the person wants to know is whether the
-     * address is current, not what year it is.
+     * "Checked just now", or "4 hours ago". A relative time is the useful one:
+     * the question is whether the address is current, not what year it is.
      */
-    private fun freshness(stamp: String?, fetched: Boolean): CharSequence {
-        if (stamp.isNullOrEmpty()) {
-            return getString(if (fetched) R.string.official_server_fresh else R.string.cloud_checked_last)
-        }
-        val at = runCatching { java.time.Instant.parse(stamp).toEpochMilli() }.getOrNull()
-            ?: return getString(R.string.cloud_checked_last)
+    private fun freshness(stamp: String?): CharSequence {
+        val at = stamp?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+        if (at == null) return getString(R.string.cloud_checked_last)
         val relative = DateUtils.getRelativeTimeSpanString(
             at,
             System.currentTimeMillis(),
             DateUtils.MINUTE_IN_MILLIS
         )
-        return if (fetched) {
-            getString(R.string.official_server_fresh)
-        } else {
-            getString(R.string.official_server_cached, relative)
-        }
+        return getString(R.string.official_server_cached, relative)
     }
 
     companion object {
         const val EXTRA_FOCUS = "focus"
 
-        /** Open the screen with the person's own server ready to edit. */
+        /** Open with the person's own server ready to edit. */
         fun openSelfHost(context: Context) {
             context.startActivity(
                 Intent(context, ServersActivity::class.java).putExtra(EXTRA_FOCUS, "self")

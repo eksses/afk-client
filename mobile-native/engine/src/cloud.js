@@ -98,11 +98,33 @@ export class CloudClient {
     }
 
     if (!response.ok) {
+      // The server writes these sentences for people ("That email and password
+      // do not match.", "New accounts are closed on this server."). Replacing
+      // them with a generic line about a status code throws away the only
+      // useful thing on the wire, so its wording wins whenever there is one.
+      const said = typeof payload?.error === 'string' ? payload.error.trim() : '';
+      if (said) throw new CloudError(said, { status: response.status });
       if (response.status === 401) throw new CloudError('That sign-in was refused. Check the email and password.', { status: 401 });
       if (response.status === 404) throw new CloudError('That bot is not on this server any more.', { status: 404 });
-      throw new CloudError(payload?.error ?? 'The server refused that request.', { status: response.status });
+      throw new CloudError('The server refused that request.', { status: response.status });
     }
     return payload;
+  }
+
+  /**
+   * What this server allows, before anyone types anything.
+   *
+   * Returns null rather than throwing: a self-hosted server that predates this
+   * endpoint, or one behind a proxy that strips it, must still be signable-in.
+   * The screen treats null as "assume open", which is the answer that cannot
+   * leave somebody locked out of an account they already have.
+   */
+  async serverInfo() {
+    try {
+      return await this.request('/auth/server-info', { timeout: 6_000 });
+    } catch {
+      return null;
+    }
   }
 
   async signIn(email, password) {

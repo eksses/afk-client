@@ -381,6 +381,29 @@ export class Engine extends EventEmitter {
     };
   }
 
+  /**
+   * A user-facing failure the screen should show next to the form.
+   *
+   * Rejections did not need this before: the commands answered, nobody was
+   * listening, and the screen silently re-rendered with the same empty form. A
+   * wrong password has to say "wrong password" somewhere, so failures now travel
+   * as an event that a sign-in screen listens for.
+   */
+  emitProblem(server, action, message) {
+    this.emitEvent({ type: 'problem', server, action, message: String(message ?? '').slice(0, 240) });
+  }
+
+  /** What a server allows before anyone signs in; null when it cannot be asked. */
+  async serverInfo(server) {
+    try {
+      const client = new CloudClient({ url: this.cloudUrl(server) });
+      const info = await client.serverInfo();
+      return info ? { ...info, server } : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** The token and email that belong to whichever server is active. */
   activeCredentials() {
     const settings = this.store.getSettings();
@@ -611,7 +634,13 @@ export class Engine extends EventEmitter {
           const which = this.serverFor(command);
           const url = this.cloudUrl(which);
           const client = new CloudClient({ url });
-          const session = await client.signIn(command.email, command.password);
+          let session;
+          try {
+            session = await client.signIn(command.email, command.password);
+          } catch (error) {
+            this.emitProblem(which, 'signIn', error.message);
+            return null;
+          }
           await this.saveCloud({
             server: which,
             token: session.token,
@@ -636,11 +665,17 @@ export class Engine extends EventEmitter {
           const which = this.serverFor(command);
           const url = this.cloudUrl(which);
           const client = new CloudClient({ url });
-          const created = await client.signUp({
-            email: command.email,
-            password: command.password,
-            displayName: command.displayName || String(command.email ?? '').split('@')[0]
-          });
+          let created;
+          try {
+            created = await client.signUp({
+              email: command.email,
+              password: command.password,
+              displayName: command.displayName || String(command.email ?? '').split('@')[0]
+            });
+          } catch (error) {
+            this.emitProblem(which, 'signUp', error.message);
+            return null;
+          }
           if (!created?.token) {
             // The server accepted the account but did not hand back a session.
             // Signing in immediately is one extra round trip and no extra step.
@@ -661,6 +696,13 @@ export class Engine extends EventEmitter {
             return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
           }
           return this.emitEvent({ type: 'cloudBots', bots: [], quota: null });
+        }
+
+        case 'serverInfo': {
+          const which = this.serverFor(command);
+          const info = await this.serverInfo(which);
+          this.emitEvent({ type: 'serverInfo', server: which, info });
+          return info;
         }
 
         case 'useServer': {

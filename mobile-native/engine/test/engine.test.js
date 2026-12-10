@@ -344,7 +344,10 @@ test('a cloud client signs in, lists bots and explains a refusal', async () => {
   const url = `http://127.0.0.1:${server.address().port}`;
 
   const client = new CloudClient({ url });
-  await assert.rejects(() => client.signIn('a@b.c', 'wrong'), /sign-in was refused/i);
+  // The server's own wording reaches the screen. It used to be replaced by a
+  // generic line, which is how a person ends up staring at "sign-in refused"
+  // when the truth was "no account with that email".
+  await assert.rejects(() => client.signIn('a@b.c', 'wrong'), /nope/);
 
   await client.signIn('a@b.c', 'right');
   const { bots, quota } = await client.listBots();
@@ -352,7 +355,7 @@ test('a cloud client signs in, lists bots and explains a refusal', async () => {
   assert.equal(quota.limit, 2);
   assert.equal(bots[0].address, 'mc.example.org');
 
-  await assert.rejects(() => client.startBot('missing'), /not on this server any more/i);
+  await assert.rejects(() => client.startBot('missing'), /Bot not found/);
   assert.equal(normalizeUrl('ftp://x'), null);
   assert.equal(normalizeUrl('mc.example.org/api/'), 'https://mc.example.org');
 
@@ -508,4 +511,39 @@ test('the refresh interval is read in hours, from the published file', () => {
   // A week for the server list.
   assert.equal(isOlderThanHours(hours(160), 168), false);
   assert.equal(isOlderThanHours(null, 48), true);
+});
+
+test('a refused sign-in comes back as a sentence, not silence', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { Engine } = await import('../src/engine.js');
+
+  const server = createServer((request, response) => {
+    response.writeHead(request.url.endsWith('/auth/server-info') ? 404 : 401, {
+      'content-type': 'application/json'
+    });
+    response.end(JSON.stringify({ error: 'That email and password do not match.' }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'afk-signin-'));
+  const engine = new Engine({ dataDir });
+  // Point the official slot at the stub; the published file is not involved.
+  await engine.init();
+  engine.defaults = { ...engine.config(), officialUrl: `http://127.0.0.1:${server.address().port}` };
+  const events = [];
+  engine.on('event', (event) => events.push(event));
+
+  await engine.handle({ t: 'signIn', server: 'official', email: 'a@example.test', password: 'wrong' });
+
+  const problem = events.find((event) => event.type === 'problem');
+  assert.ok(problem, 'a failed sign-in emits a problem event');
+  assert.equal(problem.action, 'signIn');
+  assert.equal(problem.server, 'official');
+  assert.match(problem.message, /do not match/i);
+
+  // Server-info failing is not an error: the screen assumes signups are open,
+  // which is the answer that cannot lock somebody out of their own account.
+  assert.equal(await engine.serverInfo('official'), null);
+
+  await new Promise((resolve) => server.close(resolve));
 });

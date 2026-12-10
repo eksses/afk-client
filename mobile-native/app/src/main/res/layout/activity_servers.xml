@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Servers — the screen that makes "official" and "your own" comprehensible.
+  Servers — the two addresses a bot can live at that are not this phone.
 
-  Two cards, in the same shape, because they are the same thing: an address and
-  an account. The difference is who owns the address, and each card says so in
-  one sentence instead of a paragraph of caveats.
+  This screen used to hold both the addresses and the sign-in forms, which made
+  it two screens wearing one title: a place to configure an address and a place
+  to log in. The forms have moved to Account, and what is left is one job done
+  properly.
 
-  The official card's address is not a text field. It comes from this project's
-  repository, it is shown so nothing is hidden, and it is checked every couple of
-  days. The user's own card has a field, because it is theirs.
+  Each card is an address, where it came from, and one row that says who is
+  signed in on it and opens the account screen. The official address is text, not
+  a field: it is published in the repository and the same for everyone, and a
+  field for it would only be a way to break the app in a way that looks like the
+  app's fault.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/root"
@@ -29,7 +32,6 @@
       android:orientation="vertical"
       android:paddingBottom="@dimen/space_6">
 
-      <!-- Header: back, title, nothing else. -->
       <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="56dp"
@@ -60,11 +62,18 @@
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/space_5">
 
+        <TextView
+          style="@style/Text.Caption"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/servers_line" />
+
         <!-- The published server. -->
         <LinearLayout
           android:id="@+id/officialCard"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_4"
           android:background="@drawable/bg_card"
           android:orientation="vertical"
           android:padding="@dimen/space_4">
@@ -106,7 +115,6 @@
             android:layout_marginTop="6dp"
             android:text="@string/official_server_line" />
 
-          <!-- The address, and where it came from. Read-only by design. -->
           <TextView
             android:id="@+id/officialUrl"
             style="@style/Text.Mono"
@@ -122,8 +130,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="@string/official_server_source"
-            android:textSize="11.5sp" />
+            android:textSize="12sp" />
 
           <TextView
             android:id="@+id/officialFresh"
@@ -131,83 +138,64 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textSize="11.5sp" />
+            android:clickable="true"
+            android:focusable="true"
+            android:textColor="@color/brand"
+            android:textSize="12sp" />
 
-          <!-- Signed out: email/username, password, sign in, create account. -->
+          <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/space_3"
+            android:background="@color/line" />
+
+          <!-- Who is signed in here, and the way in or out. -->
           <LinearLayout
-            android:id="@+id/officialSignedOut"
+            android:id="@+id/officialAccount"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
-            android:orientation="vertical">
-
-            <EditText
-              android:id="@+id/officialEmail"
-              style="@style/Field"
-              android:hint="@string/email"
-              android:imeOptions="actionNext"
-              android:importantForAutofill="no"
-              android:inputType="textEmailAddress|textNoSuggestions" />
-
-            <EditText
-              android:id="@+id/officialPassword"
-              style="@style/Field"
-              android:layout_marginTop="@dimen/space_2"
-              android:hint="@string/password"
-              android:imeOptions="actionDone"
-              android:importantForAutofill="no"
-              android:inputType="textPassword" />
-
-            <EditText
-              android:id="@+id/officialName"
-              style="@style/Field"
-              android:layout_marginTop="@dimen/space_2"
-              android:hint="@string/display_name"
-              android:imeOptions="actionDone"
-              android:importantForAutofill="no"
-              android:inputType="textPersonName|textNoSuggestions"
-              android:visibility="gone" />
-
-            <TextView
-              android:id="@+id/officialPrimary"
-              style="@style/Button.Primary"
-              android:layout_width="match_parent"
-              android:layout_height="@dimen/touch"
-              android:layout_marginTop="@dimen/space_3"
-              android:text="@string/sign_in" />
-
-            <TextView
-              android:id="@+id/officialToggle"
-              style="@style/Button.Quiet"
-              android:layout_width="match_parent"
-              android:layout_height="40dp"
-              android:layout_marginTop="@dimen/space_1"
-              android:text="@string/sign_up_instead" />
-          </LinearLayout>
-
-          <!-- Signed in: who, and a way out. -->
-          <LinearLayout
-            android:id="@+id/officialSignedIn"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:minHeight="56dp"
+            android:orientation="horizontal">
 
-            <TextView
-              android:id="@+id/officialAs"
-              style="@style/Text.Body"
+            <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_mark" />
+
+            <LinearLayout
               android:layout_width="0dp"
               android:layout_height="wrap_content"
-              android:layout_weight="1" />
+              android:layout_marginStart="@dimen/space_3"
+              android:layout_weight="1"
+              android:orientation="vertical">
 
-            <TextView
-              android:id="@+id/officialSignOut"
-              style="@style/Button.Quiet"
-              android:layout_width="wrap_content"
-              android:layout_height="40dp"
-              android:text="@string/sign_out" />
+              <TextView
+                android:id="@+id/officialAccountTitle"
+                style="@style/Text.Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/account"
+                android:textSize="14.5sp" />
+
+              <TextView
+                android:id="@+id/officialAccountLine"
+                style="@style/Text.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+              android:layout_width="18dp"
+              android:layout_height="18dp"
+              android:contentDescription="@null"
+              android:rotation="180"
+              android:src="@drawable/ic_back" />
           </LinearLayout>
         </LinearLayout>
 
@@ -216,7 +204,7 @@
           android:id="@+id/selfCard"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:layout_marginTop="@dimen/space_3"
+          android:layout_marginTop="@dimen/space_4"
           android:background="@drawable/bg_card"
           android:orientation="vertical"
           android:padding="@dimen/space_4">
@@ -248,8 +236,7 @@
               android:layout_width="wrap_content"
               android:layout_height="wrap_content"
               android:text="@string/in_use"
-              android:textColor="@color/brand"
-              android:visibility="gone" />
+              android:textColor="@color/brand" />
           </LinearLayout>
 
           <TextView
@@ -263,79 +250,95 @@
             android:id="@+id/selfUrl"
             style="@style/Field"
             android:layout_marginTop="@dimen/space_3"
-            android:hint="@string/address_example"
-            android:imeOptions="actionNext"
+            android:hint="@string/server_address_example"
+            android:imeOptions="actionDone"
             android:importantForAutofill="no"
             android:inputType="textUri|textNoSuggestions" />
 
-          <TextView
-            android:id="@+id/selfSave"
-            style="@style/Button.Outline"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/touch"
-            android:layout_marginTop="@dimen/space_2"
-            android:text="@string/my_server_add" />
-
-          <EditText
-            android:id="@+id/selfEmail"
-            style="@style/Field"
-            android:layout_marginTop="@dimen/space_3"
-            android:hint="@string/email"
-            android:imeOptions="actionNext"
-            android:importantForAutofill="no"
-            android:inputType="textEmailAddress|textNoSuggestions" />
-
-          <EditText
-            android:id="@+id/selfPassword"
-            style="@style/Field"
-            android:layout_marginTop="@dimen/space_2"
-            android:hint="@string/password"
-            android:imeOptions="actionDone"
-            android:importantForAutofill="no"
-            android:inputType="textPassword" />
-
-          <TextView
-            android:id="@+id/selfPrimary"
-            style="@style/Button.Primary"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/touch"
-            android:layout_marginTop="@dimen/space_3"
-            android:text="@string/sign_in" />
-
           <LinearLayout
-            android:id="@+id/selfSignedIn"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_2"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:orientation="horizontal">
 
             <TextView
-              android:id="@+id/selfAs"
-              style="@style/Text.Body"
+              android:id="@+id/selfSave"
+              style="@style/Button.Outline"
+              android:layout_width="0dp"
+              android:layout_height="44dp"
+              android:layout_weight="1"
+              android:text="@string/my_server_add" />
+
+            <TextView
+              android:id="@+id/selfHelp"
+              style="@style/Button.Quiet"
+              android:layout_width="0dp"
+              android:layout_height="44dp"
+              android:layout_marginStart="@dimen/space_2"
+              android:layout_weight="1"
+              android:text="@string/how_to_host" />
+          </LinearLayout>
+
+          <!-- Signing in to a server with no address is not a thing to offer. -->
+          <LinearLayout
+            android:id="@+id/selfAccount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:background="@drawable/bg_sunken"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/space_3">
+
+            <ImageView
+              android:layout_width="18dp"
+              android:layout_height="18dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_mark" />
+
+            <LinearLayout
               android:layout_width="0dp"
               android:layout_height="wrap_content"
-              android:layout_weight="1" />
+              android:layout_marginStart="@dimen/space_2"
+              android:layout_weight="1"
+              android:orientation="vertical">
 
-            <TextView
-              android:id="@+id/selfSignOut"
-              style="@style/Button.Quiet"
-              android:layout_width="wrap_content"
-              android:layout_height="40dp"
-              android:text="@string/sign_out" />
+              <TextView
+                android:id="@+id/selfAccountTitle"
+                style="@style/Text.Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/account"
+                android:textSize="14.5sp" />
+
+              <TextView
+                android:id="@+id/selfAccountLine"
+                style="@style/Text.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+              android:layout_width="16dp"
+              android:layout_height="16dp"
+              android:contentDescription="@null"
+              android:rotation="180"
+              android:src="@drawable/ic_back" />
           </LinearLayout>
         </LinearLayout>
 
-        <!-- How to get a server of your own, in one sentence and one link. -->
         <TextView
-          android:id="@+id/selfHelp"
           style="@style/Text.Caption"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:layout_marginTop="@dimen/space_4"
+          android:layout_marginTop="@dimen/space_5"
           android:gravity="center"
-          android:text="@string/self_host" />
+          android:text="@string/servers_note"
+          android:textSize="12sp" />
       </LinearLayout>
     </LinearLayout>
   </ScrollView>

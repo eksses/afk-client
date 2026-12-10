@@ -123,6 +123,14 @@ object EngineLink {
     fun signOut(server: String) = send { put("t", "signOut"); put("server", server) }
 
     /** Switch which server the app is looking at. */
+    /**
+     * Ask a server what it allows, before the form is filled in.
+     *
+     * Nothing comes back if the server cannot be reached, which the screen
+     * treats as "assume open" rather than "assume closed".
+     */
+    fun serverInfo(server: String) = send { put("t", "serverInfo"); put("server", server) }
+
     fun useServer(server: String) = send { put("t", "useServer"); put("server", server) }
 
     /** Save the address of a server the person runs themselves. */

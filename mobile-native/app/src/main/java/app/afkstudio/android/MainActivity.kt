@@ -163,9 +163,7 @@ class MainActivity : AppCompatActivity() {
                 val url = if (next == Where.SELF) store.state.value.cloud.selfHostUrl else null
                 if (next == Where.SELF && url.isNullOrBlank()) {
                     // No address yet: send them to the one screen that asks.
-                    startActivity(Intent(this, ServersActivity::class.java).apply {
-                        putExtra(ServersActivity.EXTRA_FOCUS, "self")
-                    })
+                    ServersActivity.openSelfHost(this)
                 }
             }
         }
@@ -208,13 +206,21 @@ class MainActivity : AppCompatActivity() {
         if (::adapter.isInitialized) Motion.enterList(binding.botList)
     }
 
+    /**
+     * The empty state's one button, in the order the problem has to be solved.
+     *
+     * On a cloud segment with no session, the first thing you need is an
+     * account, so that is what opens. The account screen is a destination of its
+     * own now; it used to be a card two levels into Settings, which is why
+     * nobody found it.
+     */
     private fun openAddOrServers() {
-        if (where.isCloud && !store.state.value.cloud.activeSignedIn) {
-            startActivity(Intent(this, ServersActivity::class.java).apply {
-                putExtra(ServersActivity.EXTRA_FOCUS, where.server)
-            })
-        } else {
-            AddBotActivity.open(this, where)
+        when {
+            where.isCloud && !store.state.value.cloud.activeSignedIn ->
+                AccountActivity.open(this, where.server)
+            where.isCloud && where == Where.SELF && store.state.value.cloud.selfHostUrl.isNullOrBlank() ->
+                ServersActivity.openSelfHost(this)
+            else -> AddBotActivity.open(this, where)
         }
     }
 

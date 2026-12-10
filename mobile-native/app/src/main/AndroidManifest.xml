@@ -37,6 +37,12 @@
       android:windowSoftInputMode="adjustResize" />
 
     <activity
+      android:name=".AccountActivity"
+      android:exported="false"
+      android:parentActivityName=".MainActivity"
+      android:windowSoftInputMode="adjustResize" />
+
+    <activity
       android:name=".ServersActivity"
       android:exported="false"
       android:parentActivityName=".MainActivity"
