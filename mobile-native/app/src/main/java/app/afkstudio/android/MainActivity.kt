@@ -62,10 +62,13 @@ class MainActivity : AppCompatActivity() {
             },
             onOpen = { bot -> DetailActivity.open(this, bot.id, bot.where) }
         )
+        // The list is the whole scroll surface; the header above it is fixed.
+        // No item animator: cards change colour in place, and sliding rows
+        // around on a status update is noise, not information.
         binding.botList.layoutManager = LinearLayoutManager(this)
         binding.botList.adapter = adapter
         binding.botList.itemAnimator = null
-        binding.botList.setHasFixedSize(false)
+        binding.botList.setHasFixedSize(true)
 
         binding.tabPhone.setOnClickListener { setWhere(Where.PHONE) }
         binding.tabCloud.setOnClickListener { setWhere(Where.CLOUD) }
@@ -82,7 +85,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         binding.navBots.setOnClickListener {
-            binding.scroll.smoothScrollTo(0, 0)
+            binding.botList.smoothScrollToPosition(0)
         }
 
         // The engine belongs to the service; this only makes sure it is up.

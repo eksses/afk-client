@@ -56,7 +56,9 @@ class BotAdapter(
 
             val ink = ColorStateList.valueOf(ContextCompat.getColor(context, tone.ink))
             binding.dot.backgroundTintList = ink
-            binding.rail.backgroundTintList = ink
+            // The stripe is part of the card background, so a state change costs
+            // one cached drawable lookup instead of a view being re-laid out.
+            binding.root.setBackgroundResource(tone.card)
 
             if (bot.detail.isNullOrEmpty() || bot.status == Status.ONLINE) {
                 binding.detail.visibility = View.GONE
@@ -108,14 +110,15 @@ class BotAdapter(
         }
     }
 
-    private data class Tone(val label: Int, val ink: Int) {
+    /** One state, three things it decides: the word, its ink, the card's edge. */
+    private data class Tone(val label: Int, val ink: Int, val card: Int) {
         companion object {
             fun of(status: Status): Tone = when (status) {
-                Status.ONLINE -> Tone(R.string.status_online, R.color.live)
-                Status.CONNECTING -> Tone(R.string.status_connecting, R.color.wait)
-                Status.RECONNECTING -> Tone(R.string.status_reconnecting, R.color.wait)
-                Status.NEEDS_ATTENTION -> Tone(R.string.status_needs_attention, R.color.stop)
-                Status.OFFLINE -> Tone(R.string.status_offline, R.color.muted)
+                Status.ONLINE -> Tone(R.string.status_online, R.color.live, R.drawable.bg_card)
+                Status.CONNECTING -> Tone(R.string.status_connecting, R.color.wait, R.drawable.bg_card_wait)
+                Status.RECONNECTING -> Tone(R.string.status_reconnecting, R.color.wait, R.drawable.bg_card_wait)
+                Status.NEEDS_ATTENTION -> Tone(R.string.status_needs_attention, R.color.stop, R.drawable.bg_card_stop)
+                Status.OFFLINE -> Tone(R.string.status_offline, R.color.muted, R.drawable.bg_card_idle)
             }
         }
     }
