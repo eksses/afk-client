@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.afkstudio.android.bot.Address
 import app.afkstudio.android.bot.BotStore
 import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.bot.Preset
@@ -140,10 +141,10 @@ class AddBotActivity : AppCompatActivity() {
             // The cloud API takes host and port separately, and its preset list
             // is its own. Sending an id it does not know would be rejected, so
             // anything unrecognised is left to the server's default.
-            val (host, port) = hostAndPort(address)
+            val target = Address.split(address)
             EngineLink.cloudAdd(Bundle().apply {
-                putString("host", host)
-                putInt("port", port)
+                putString("host", target.host)
+                putInt("port", target.port)
                 putString("username", username)
                 putString("name", name.ifEmpty { username })
                 putString("edition", "bedrock")
@@ -156,19 +157,6 @@ class AddBotActivity : AppCompatActivity() {
         }
         // The engine starts a new bot by itself; going back shows it connecting.
         finish()
-    }
-
-    private fun hostAndPort(address: String): Pair<String, Int> {
-        val clean = address.trim().removePrefix("minecraft://").trimEnd('/')
-        val colon = clean.lastIndexOf(':')
-        // A single colon means host:port. More than one means a bare IPv6
-        // address, which has no port to split off.
-        if (colon > 0 && clean.indexOf(':') == colon) {
-            clean.substring(colon + 1).toIntOrNull()?.let { port ->
-                if (port in 1..65535) return clean.substring(0, colon) to port
-            }
-        }
-        return clean to 25565
     }
 
     private val fallbackPreset = Preset("gentle", "Gentle", "Small movements now and then.")

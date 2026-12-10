@@ -169,6 +169,10 @@ jobs:
           AFK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: echo "$AFK_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
 
+      - name: Unit tests
+        working-directory: mobile-native
+        run: ./gradlew testReleaseUnitTest --no-daemon --console=plain 2>&1 | tail -20
+
       - name: Build
         working-directory: mobile-native
         env:

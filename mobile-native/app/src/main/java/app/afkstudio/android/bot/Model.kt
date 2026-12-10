@@ -84,9 +84,7 @@ object Json {
         val id = json.optString("id").takeIf { it.isNotEmpty() } ?: return null
         val host = json.optString("host")
         val port = json.optInt("port", 25565)
-        val address = json.optString("address").ifEmpty {
-            if (port == 25565 || port == 0) host else "$host:$port"
-        }
+        val address = json.optString("address").ifEmpty { Address.display(host, port) }
         return Bot(
             id = id,
             name = json.optString("name").ifEmpty { json.optString("username", "Bot") },
