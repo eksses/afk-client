@@ -35,7 +35,8 @@ AFK Studio
 ├── client/                    React 19 + Vite + Tailwind v4 + Lucide PWA
 │   └── src/
 │       ├── pages/             My bots, Bot console, Presets, Hosting, Settings
-│       ├── components/        BotCard, BotForm, ChatConsole, AdSlot, UpgradeModal
+│       ├── components/        BotCard, BotForm (3-step wizard), ChatConsole,
+│       │                     LogDrawer, AdSlot, UpgradeModal, AppShell
 │       ├── state/             auth, live socket, toasts
 │       └── lib/               typed API client, formatting, Minecraft colour codes
 ├── desktop/                   Tauri v2 shell (tray, sidecar, notifications)
@@ -54,8 +55,11 @@ Open <http://localhost:5173>, create an account, then add a bot.
 
 - `DB_MODE` defaults to `local`: the database is `server/data/mc-afk.db`, created
   on first launch with `node:sqlite`. No Postgres, no Mongo, no compiler.
-- Bots run inside the API process during development and in isolated worker
-  threads in production (`BOT_ISOLATION=true`).
+- Every bot runs in its own worker thread by default, so a crash or memory spike
+  in one server's session can never take down the API or other players' bots.
+  Set `BOT_ISOLATION=false` only when debugging.
+- Engine checks run offline: `npm run smoke` (20 assertions covering error copy,
+  address parsing, the AFK loop and auto-login).
 - Demo account if you want to skip signup: `npm run seed` then sign in with
   `demo@afk.studio` / `demo12345`.
 
@@ -77,7 +81,7 @@ Copy `server/.env.example` to `server/.env`. Nothing is required for local use.
 | `DB_MODE` | `local` | `local` = SQLite, `cloud` = PostgreSQL + MongoDB |
 | `DATABASE_URL` | — | Neon PostgreSQL connection string. Missing = SQLite |
 | `MONGODB_URI` | — | Atlas URI for chat history. Missing = history in Postgres/SQLite |
-| `BOT_ISOLATION` | prod only | Run each bot in its own worker thread |
+| `BOT_ISOLATION` | `true` | Run each bot in its own worker thread |
 | `BOT_MEMORY_LIMIT_MB` | `160` | Per-worker memory cap |
 | `FREE_CLOUD_MINUTES_PER_DAY` | `360` | Free cloud runtime per day |
 | `FREE_CLOUD_BOT_SLOTS` | `1` | Cloud bots on the free plan |
@@ -152,6 +156,14 @@ Billing works with Stripe when keys are present. Without keys, the plan dialog
 offers a clearly labelled demo activation so the whole flow (modal → Pro state →
 ads gone → unlimited cloud) can be tested end to end. License keys
 (`AFK-XXXX-XXXX-XXXX`) activate Pro on a desktop install with no account portal.
+
+## Tests
+
+```bash
+npm run typecheck   # server + client, strict TypeScript
+npm run smoke       # engine and validation checks, no network needed
+npm run build       # production bundles for both
+```
 
 ## API at a glance
 
