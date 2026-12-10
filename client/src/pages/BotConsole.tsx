@@ -25,7 +25,6 @@ import {
   Button,
   Card,
   EditionBadge,
-  Field,
   ModeBadge,
   Segmented,
   StatusPill,
@@ -214,6 +213,30 @@ export function BotConsole() {
         [flag]: value
       });
     } catch (error) {
+      toast.push((error as Error).message, 'error');
+    }
+  };
+
+  const switchRunMode = async (mode: 'pc' | 'cloud') => {
+    if (!bot || mode === bot.runMode) return;
+    const previous = bot.runMode;
+    setBot({ ...bot, runMode: mode });
+    try {
+      const { bot: updated } = await api.updateBot(bot.id, {
+        name: bot.name,
+        edition: bot.edition,
+        host: bot.host,
+        username: bot.username,
+        runMode: mode
+      });
+      setBot(updated);
+      toast.push(
+        mode === 'cloud' ? 'Saved. This bot will run in the cloud on its next start.' : 'Saved. This bot will run on your PC on its next start.',
+        'success'
+      );
+      if (running) toast.push('Restart the bot to apply the new run mode.', 'info');
+    } catch (error) {
+      setBot({ ...bot, runMode: previous });
       toast.push((error as Error).message, 'error');
     }
   };
@@ -464,11 +487,24 @@ export function BotConsole() {
               <Toggle checked={bot.autoAuth} onChange={(value) => void toggleFlag('autoAuth', value)} label="Auto-login when asked" />
               <Toggle checked={bot.autoEat} onChange={(value) => void toggleFlag('autoEat', value)} label="Eat when hungry" />
             </div>
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="mb-1.5 text-[12px] text-muted">Where this bot runs</p>
+              <Segmented
+                label="Run mode"
+                value={bot.runMode}
+                onChange={(mode) => void switchRunMode(mode)}
+                options={[
+                  { value: 'pc', label: 'This PC' },
+                  { value: 'cloud', label: '24/7 cloud' }
+                ]}
+              />
+              <p className="mt-1.5 text-[11.5px] leading-snug text-muted">
+                {bot.runMode === 'cloud'
+                  ? 'Runs on the cloud server, even when this device is off.'
+                  : 'Runs here, free and unlimited, while this computer is on.'}
+              </p>
+            </div>
             <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-[12.5px]">
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">Hosting</dt>
-                <dd className="text-right text-ink">{bot.runMode === 'cloud' ? '24/7 cloud' : 'This PC'}</dd>
-              </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Password saved</dt>
                 <dd className="text-right text-ink">{bot.hasPassword ? 'Yes, encrypted' : 'No'}</dd>
@@ -522,33 +558,6 @@ export function BotConsole() {
               setEditError(null);
             }}
           />
-          <div className="mt-4 border-t border-line pt-4">
-            <Field label="Run mode" hint="Switching to cloud moves this bot to the 24/7 server on its next start.">
-              <Segmented
-                label="Run mode"
-                value={bot.runMode}
-                onChange={async (mode) => {
-                  try {
-                    const { bot: updated } = await api.updateBot(bot.id, {
-                      name: bot.name,
-                      edition: bot.edition,
-                      host: bot.host,
-                      username: bot.username,
-                      runMode: mode
-                    });
-                    setBot(updated);
-                    toast.push(mode === 'cloud' ? 'This bot now runs in the cloud.' : 'This bot now runs on your PC.', 'success');
-                  } catch (error) {
-                    toast.push((error as Error).message, 'error');
-                  }
-                }}
-                options={[
-                  { value: 'pc', label: 'This PC' },
-                  { value: 'cloud', label: '24/7 cloud' }
-                ]}
-              />
-            </Field>
-          </div>
         </Card>
       ) : null}
 

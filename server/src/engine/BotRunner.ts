@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AfkPreset, BotLiveState, BotRecord, ChatLine, EngineEvent } from '../types.js';
@@ -17,6 +18,17 @@ export interface RunnerHooks {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Locates the worker entry point for both builds:
+ *   compiled:  dist/engine/botWorker.js
+ *   dev (tsx): src/engine/botWorker.ts  -> loaded with the tsx loader
+ */
+function resolveWorker(): { file: string; execArgv: string[] } {
+  const compiled = path.join(HERE, 'botWorker.js');
+  if (existsSync(compiled)) return { file: compiled, execArgv: [] };
+  return { file: path.join(HERE, 'botWorker.ts'), execArgv: ['--import', 'tsx'] };
+}
 
 /**
  * Owns exactly one live Minecraft session: connect, reconnect with backoff,
@@ -91,19 +103,33 @@ export class BotRunner {
   }
 
   private startWorker(): void {
-    const workerFile = path.join(HERE, 'botWorker.js');
-    const worker = new Worker(workerFile, {
-      resourceLimits: { maxOldGenerationSizeMb: config.engine.memoryLimitMb },
-      stdout: false,
-      stderr: false
-    });
+    const { file, execArgv } = resolveWorker();
+    let worker: Worker;
+    try {
+      worker = new Worker(file, {
+        resourceLimits: { maxOldGenerationSizeMb: config.engine.memoryLimitMb },
+        execArgv,
+        stdout: false,
+        stderr: false
+      });
+    } catch (error) {
+      // Never let isolation problems stop the bot from running.
+      this.log(`Isolation unavailable (${(error as Error).message}), running in-process`);
+      const cfg = this.engineConfig();
+      this.engine =
+        cfg.edition === 'bedrock'
+          ? new BedrockEngine(cfg, this.engineEvents())
+          : new JavaEngine(cfg, this.engineEvents());
+      void this.engine.start();
+      return;
+    }
     this.worker = worker;
 
     worker.on('message', (message: WorkerOutbound) => this.handleWorkerMessage(message));
     worker.on('error', (error) => {
-      this.hooks.onLog(this.record.id, `Worker crashed: ${error.message}`);
-      this.emit({ type: 'status', status: 'needs_attention', detail: 'This bot needs a restart.' });
-      this.hooks.onStopped(this.record.id, 'worker-crashed');
+      // A protocol bug in the game library is contained to this one worker.
+      this.log(`Bot process crashed: ${error.message}`);
+      this.scheduleReconnect(error.message);
     });
     worker.on('exit', (code) => {
       if (!this.stopped && code !== 0) {

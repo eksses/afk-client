@@ -2,6 +2,8 @@ import { BotRunner, type RunnerHooks } from './BotRunner.js';
 import { friendlyNetworkError } from '../lib/friendly.js';
 import type { AfkPreset, BotLiveState, BotRecord, ChatLine, EngineEvent } from '../types.js';
 
+import type { Database } from '../db/index.js';
+
 export interface EngineSubscriber {
   (botId: string, event: EngineEvent | { type: 'log'; line: string }): void;
   (botId: string, event: { type: 'live'; live: BotLiveState }): void;
@@ -16,6 +18,13 @@ export class BotManager {
   private logs = new Map<string, string[]>();
   private subscribers = new Set<EngineSubscriber>();
   private records = new Map<string, BotRecord>();
+  private statusTimer = new Map<string, NodeJS.Timeout>();
+  private db: Database | null = null;
+
+  /** Gives the manager a history store so chat survives a reload. */
+  attachDatabase(db: Database): void {
+    this.db = db;
+  }
 
   subscribe(fn: EngineSubscriber): () => void {
     this.subscribers.add(fn);
@@ -54,6 +63,48 @@ export class BotManager {
 
     const hooks: RunnerHooks = {
       onEvent: (botId, event) => {
+        // Persist what matters, without hammering the database.
+        if (event.type === 'chat') {
+          this.db?.history.appendChat(event.line).catch(() => {});
+        }
+        if (event.type === 'session') {
+          const record = this.records.get(botId);
+          if (record) {
+            this.db?.history
+              .appendEvent({
+                id: crypto.randomUUID(),
+                botId,
+                userId: record.userId,
+                kind: event.kind,
+                message: event.message,
+                createdAt: new Date().toISOString()
+              })
+              .catch(() => {});
+          }
+        }
+        if (event.type === 'status') {
+          const record = this.records.get(botId);
+          if (record) {
+            // Debounce: only settled states are written to the bot row.
+            const pending = this.statusTimer.get(botId);
+            if (pending) clearTimeout(pending);
+            this.statusTimer.set(
+              botId,
+              setTimeout(() => {
+                this.statusTimer.delete(botId);
+                const live = this.runners.get(botId)?.live;
+                if (!live) return;
+                this.db?.store.bots
+                  .update(botId, {
+                    status: live.status,
+                    statusDetail: live.detail,
+                    lastSeenAt: live.status === 'online' ? new Date().toISOString() : undefined
+                  })
+                  .catch(() => {});
+              }, 800)
+            );
+          }
+        }
         if (event.type === 'status') {
           const runner = this.runners.get(botId);
           if (runner) this.broadcast(botId, { type: 'live', live: runner.live });
@@ -109,6 +160,9 @@ export class BotManager {
     await runner.stop();
     this.runners.delete(botId);
     this.records.delete(botId);
+    const pending = this.statusTimer.get(botId);
+    if (pending) clearTimeout(pending);
+    this.statusTimer.delete(botId);
   }
 
   async stopAll(): Promise<void> {

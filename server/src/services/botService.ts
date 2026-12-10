@@ -59,8 +59,9 @@ export interface NormalizedBotInput {
  */
 export function normalizeBotInput(input: BotInput, existing?: BotRecord): NormalizedBotInput {
   const name = (input.name ?? '').trim();
+  if (name.length === 0) throw new Error('Give the bot a name so you can recognise it later.');
   if (name.length < 2 || name.length > 40) {
-    throw new Error('Give the bot a name between 2 and 40 characters.');
+    throw new Error('Bot names need between 2 and 40 characters.');
   }
   if (!input.edition || !['java', 'bedrock'].includes(input.edition)) {
     throw new Error('Choose Java or Bedrock edition.');
@@ -69,7 +70,16 @@ export function normalizeBotInput(input: BotInput, existing?: BotRecord): Normal
     throw new Error('Choose where this bot should run.');
   }
 
-  const { host, port } = parseServerAddress(input.host, input.edition, input.port ?? null);
+  // Keep a custom port when the address itself did not change; derive it again
+  // when the player edits the host (e.g. adding :25566 by hand).
+  const hostUnchanged = existing && existing.host === input.host.trim().toLowerCase().replace(/^.*:\/\//, '').replace(/\/.*$/, '');
+  const portHint =
+    input.port === undefined || input.port === null
+      ? hostUnchanged
+        ? existing!.port
+        : null
+      : input.port;
+  const { host, port } = parseServerAddress(input.host, input.edition, portHint);
   const username = validateUsername(input.username);
 
   const authType =

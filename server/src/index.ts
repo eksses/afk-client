@@ -14,9 +14,23 @@ import { miscRoutes } from './http/routes/misc.js';
 import { attachLiveSocket } from './ws/liveSocket.js';
 import { startUsageMeter } from './services/usageMeter.js';
 
+// A game-protocol library can throw from deep inside a socket parser. Those
+// throws must never take the API down for every player: log them and carry on.
+// Individual bots also run in isolated workers, so this is the second net.
+let unexpected = 0;
+process.on('uncaughtException', (error) => {
+  unexpected += 1;
+  console.error(`[server] unexpected error #${unexpected} (continuing):`, error);
+  if (unexpected > 50) {
+    console.error('[server] too many unexpected errors, shutting down so it can restart cleanly.');
+    process.exit(1);
+  }
+});
+
 async function main(): Promise<void> {
   const db = await initDatabase();
   const manager = new BotManager();
+  manager.attachDatabase(db);
 
   setServices({ db, manager, startTime: Date.now() });
 

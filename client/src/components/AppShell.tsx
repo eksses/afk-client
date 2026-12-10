@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Boxes,
@@ -47,6 +47,14 @@ export function AppShell() {
   const { theme, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // The bottom bar already says which tab is open; the sticky header repeats it
+  // on mobile so the page title is never out of view.
+  const mobileTitle = location.pathname.startsWith('/bots/')
+    ? 'Bot console'
+    : NAV.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))?.label ??
+      'AFK Studio';
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -141,7 +149,7 @@ export function AppShell() {
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
         <div className="flex items-center gap-2">
           <Logo />
-          <span className="text-[15px] font-semibold tracking-tight">AFK Studio</span>
+          <span className="text-[15px] font-semibold tracking-tight">{mobileTitle}</span>
         </div>
         <div className="flex items-center gap-1">
           <button

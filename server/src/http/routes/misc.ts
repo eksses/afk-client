@@ -97,21 +97,21 @@ miscRoutes.post('/ping', requireUser(), async (c) => {
 
 /** Minecraft Java versions that Mineflayer supports, newest first. */
 miscRoutes.get('/versions', async (c) => {
+  const fallback = ['1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'];
   try {
-    const { default: mcData } = (await import('minecraft-data')) as unknown as {
-      default: (version: string) => { version: { version: number }; versions?: { pc: { version: string; majorVersion: string }[] } };
+    // `supportedVersions.pc` is the authoritative list Mineflayer can speak.
+    const mcData = (await import('minecraft-data')) as unknown as {
+      supportedVersions?: { pc: string[] };
+      default?: { supportedVersions?: { pc: string[] } };
     };
-    const data = mcData('1.20.4');
-    const list = (data.versions?.pc ?? []).map((v) => v.version);
-    const seen = new Set<string>();
-    const versions = list.filter((v) => {
-      if (seen.has(v)) return false;
-      seen.add(v);
-      return /^1\.(1[6-9]|2[0-9])(\.\d+)?$/.test(v);
-    });
-    return c.json({ versions: versions.slice(0, 40) });
+    const list = mcData.supportedVersions?.pc ?? mcData.default?.supportedVersions?.pc ?? [];
+    const versions = list
+      .filter((version) => /^1\.(1[2-9]|2\d)(\.\d+)?$/.test(version))
+      .reverse()
+      .slice(0, 40);
+    return c.json({ versions: versions.length ? versions : fallback });
   } catch {
-    return c.json({ versions: ['1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'] });
+    return c.json({ versions: fallback });
   }
 });
 

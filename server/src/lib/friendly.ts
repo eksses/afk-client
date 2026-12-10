@@ -13,12 +13,12 @@ const NETWORK_HINTS: Array<[RegExp, string]> = [
   [/unsupported protocol|version/i, 'This server runs a different Minecraft version. Set the version in More Options.'],
   [/too many|rate limit/i, 'The server is limiting connections. Waiting before retrying.'],
   [/password|credentials|401|403/i, 'The account was not accepted. Check the username and login password.'],
-  [/whitelist/i, 'This server has a whitelist. Ask the owner to add the bot username.'],
+  [/white[- ]?list/i, 'This server has a whitelist. Ask the owner to add the bot username.'],
   [/full/i, 'The server is full. It will retry when a slot frees up.']
 ];
 
 const KICK_HINTS: Array<[RegExp, string]> = [
-  [/whitelist/i, 'Kicked: this server has a whitelist. Ask the owner to add the bot.'],
+  [/white[- ]?list/i, 'Kicked: this server has a whitelist. Ask the owner to add the bot.'],
   [/not authenticated|premium|online mode/i, 'Kicked: this server needs a real Microsoft account, not an offline username.'],
   [/banned/i, 'Kicked: this account is banned from the server.'],
   [/server (is )?(full|closed)/i, 'Kicked: the server is full or closed. Retrying later.'],
@@ -44,6 +44,10 @@ export function friendlyKickReason(reason: string): string {
   }
   const cleaned = raw.replace(/§./g, '').trim();
   if (!cleaned) return 'The server disconnected the bot. Retrying shortly.';
+  // Raw diagnostics belong in the developer log, not in a status badge.
+  if (/^(EXIT_CODE|ERR_|ECONN|ETIMEDOUT|ENOTFOUND|Error:)/i.test(cleaned) || /^[A-Z_]+ \d+$/.test(cleaned)) {
+    return 'The server disconnected the bot. Retrying shortly.';
+  }
   const short = cleaned.length > 140 ? `${cleaned.slice(0, 137)}…` : cleaned;
   return `Kicked: ${short}`;
 }

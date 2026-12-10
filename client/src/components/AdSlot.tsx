@@ -41,7 +41,12 @@ export function AdSlot({
     return () => window.clearTimeout(timer);
   }, [variant]);
 
-  if (!visible || dismissed) return <div className="min-h-[0px]" aria-hidden />;
+  if (!visible || dismissed) return null;
+
+  // In-app destinations (like #/hosting) stay in the SPA.
+  const linkProps = href.startsWith('#')
+    ? {}
+    : { target: '_blank', rel: 'noopener noreferrer sponsored' };
 
   const dismiss = () => {
     sessionStorage.setItem('afk.ad.hidden', '1');
@@ -64,8 +69,7 @@ export function AdSlot({
         </div>
         <a
           href={href}
-          target="_blank"
-          rel="noopener noreferrer sponsored"
+          {...linkProps}
           className="shrink-0 rounded-md border border-line px-2.5 py-1 text-[12px] font-medium text-ink-soft hover:border-line-strong"
         >
           {cta}
@@ -101,8 +105,7 @@ export function AdSlot({
       <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted">{body}</p>
       <a
         href={href}
-        target="_blank"
-        rel="noopener noreferrer sponsored"
+        {...linkProps}
         className="mt-2 inline-block text-[12px] font-medium text-brand hover:underline"
       >
         {cta}

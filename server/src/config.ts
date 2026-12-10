@@ -33,8 +33,12 @@ export const config = {
   discordAlertWebhook: env.DISCORD_ALERT_WEBHOOK?.trim() || null,
 
   engine: {
-    /** Production builds can run every bot in its own worker thread. */
-    isolateWorkers: bool(env.BOT_ISOLATION, env.NODE_ENV === 'production'),
+    /**
+     * Every bot runs in its own worker thread by default: a protocol crash in
+     * one server's session can never take down the API or other players' bots.
+     * Set BOT_ISOLATION=false to run in-process (useful when debugging).
+     */
+    isolateWorkers: bool(env.BOT_ISOLATION, true),
     memoryLimitMb: Number(env.BOT_MEMORY_LIMIT_MB ?? 160),
     maxLocalBots: Number(env.MAX_LOCAL_BOTS ?? 25)
   },
