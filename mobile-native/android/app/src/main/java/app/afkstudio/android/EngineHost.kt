@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.annotation.Keep
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactApplicationContext
 import com.janeasystems.rn_nodejs_mobile.RNNodeJsMobileModule
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -46,6 +47,7 @@ object EngineHost {
     private val backlog = ArrayDeque<String>()
     private val lock = Any()
 
+    @Volatile private var module: RNNodeJsMobileModule? = null
     @Volatile private var started = false
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: OutputStreamWriter? = null
@@ -134,9 +136,22 @@ object EngineHost {
      * window has been opened once there is nothing to start, so the service
      * waits for one instead.
      */
+    /**
+     * Called once by the native module when React creates it.
+     *
+     * The library only assigns its own `_instance` inside its `start*` methods,
+     * so a module built here is what makes those methods usable. Building it
+     * needs a real React context, which is exactly what this call receives.
+     */
+    fun attachModule(context: ReactApplicationContext) {
+        val instance = RNNodeJsMobileModule._instance
+            ?: RNNodeJsMobileModule(context).also { RNNodeJsMobileModule._instance = it }
+        module = instance
+        start(context)
+    }
+
     private fun nodeModule(): RNNodeJsMobileModule? {
-        val existing = RNNodeJsMobileModule._instance
-        if (existing != null) return existing
+        module?.let { return it }
         Log.d(TAG, "Waiting for the React context before starting the engine")
         return null
     }

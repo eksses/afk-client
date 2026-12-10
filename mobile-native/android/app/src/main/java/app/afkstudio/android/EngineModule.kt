@@ -31,6 +31,9 @@ class EngineModule(private val context: ReactApplicationContext) :
 
     init {
         EngineHost.addListener(listener)
+        // React has made a context, so the engine can start. This is the one
+        // moment in the app's life where a React context is guaranteed to exist.
+        EngineHost.attachModule(context)
     }
 
     override fun getName(): String = "AFKEngine"
