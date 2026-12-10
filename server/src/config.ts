@@ -13,6 +13,14 @@ const dataDir = path.resolve(process.cwd(), env.DATA_DIR ?? 'data');
 
 export const config = {
   port: Number(env.PORT ?? 4000),
+  /** Shown in the UI, in email subjects and on the login screen. */
+  appName: env.APP_NAME?.trim() || 'AFK Studio',
+  /** Bootstrap admin, created on first boot if no admin exists. */
+  admin: {
+    email: (env.ADMIN_EMAIL?.trim() || 'admin').toLowerCase(),
+    password: env.ADMIN_PASSWORD?.trim() || 'admin',
+    displayName: env.ADMIN_NAME?.trim() || 'Administrator'
+  },
   nodeEnv: env.NODE_ENV ?? 'development',
   publicOrigin: env.PUBLIC_ORIGIN?.trim() || null,
   jwtSecret: env.JWT_SECRET?.trim() || 'dev-only-secret-change-me',

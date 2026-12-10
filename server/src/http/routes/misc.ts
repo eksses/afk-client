@@ -5,8 +5,112 @@ import { requireUser, type AppEnv } from '../middleware.js';
 import { getServices } from '../context.js';
 import { quotaFor } from '../../services/quota.js';
 import { parseServerAddress } from '../../lib/validateAddress.js';
+import { liveUnits, pickUnit, readAds, readSite } from '../../services/siteConfig.js';
+import { readSmtp, sendMail } from '../../services/mailer.js';
+import crypto from 'node:crypto';
 
 export const miscRoutes = new Hono<AppEnv>();
+
+/**
+ * Public settings the shell needs before sign-in: product name, whether
+ * signups are open, and the sponsor card to show a free account.
+ *
+ * Ads are assembled here rather than in the browser so a unit can be switched
+ * off centrally, scheduled, and weighted between sponsors.
+ */
+/**
+ * The "advertise here" form.
+ *
+ * Public on purpose: someone interested in sponsoring a slot does not have an
+ * account. Submissions are rate-limited per IP, stored in the audit log so the
+ * admin panel has them, and emailed to the address set for ad enquiries.
+ */
+const advertAttempts = new Map<string, { count: number; first: number }>();
+
+miscRoutes.post('/advertise', async (c) => {
+  const ip =
+    c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local';
+  const now = Date.now();
+  const attempt = advertAttempts.get(ip);
+  if (attempt && now - attempt.first < 3_600_000 && attempt.count >= 5) {
+    return c.json({ error: 'That is a few too many messages. Try again in an hour.' }, 429);
+  }
+  advertAttempts.set(ip, attempt && now - attempt.first < 3_600_000 ? { count: attempt.count + 1, first: attempt.first } : { count: 1, first: now });
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = z
+    .object({
+      name: z.string().min(1, 'Add your name.').max(80),
+      email: z.string().email('Enter a valid email address.').max(200),
+      company: z.string().max(120).optional().default(''),
+      message: z.string().min(10, 'Tell us a little about the campaign.').max(1200),
+      budget: z.string().max(60).optional().default('')
+    })
+    .safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? 'Check the form.' }, 400);
+
+  const { db } = getServices();
+  const [site, ads] = await Promise.all([readSite(db), readAds(db)]);
+  const inbox = ads.contactEmail || site.supportEmail;
+
+  await db.store.admin?.audit.append({
+    id: crypto.randomUUID(),
+    actorId: 'advertise',
+    actorEmail: parsed.data.email,
+    action: 'ads.enquiry',
+    target: parsed.data.company || parsed.data.name,
+    detail: parsed.data.message.slice(0, 400)
+  });
+
+  if (inbox) {
+    await sendMail(db, {
+      to: inbox,
+      subject: `Sponsorship enquiry from ${parsed.data.name}`,
+      text: [
+        `${parsed.data.name}${parsed.data.company ? ` (${parsed.data.company})` : ''} <${parsed.data.email}>`,
+        parsed.data.budget ? `Budget: ${parsed.data.budget}` : '',
+        '',
+        parsed.data.message
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }).catch(() => null);
+  }
+
+  return c.json({
+    ok: true,
+    delivered: Boolean(inbox),
+    note: inbox
+      ? 'Thank you. Your message is on its way.'
+      : 'Thank you. The person running this server will see it in the admin panel.'
+  });
+});
+
+miscRoutes.get('/site', async (c) => {
+  const { db } = getServices();
+  const [site, ads] = await Promise.all([readSite(db), readAds(db)]);
+  const plan = c.get('plan') ?? 'free';
+
+  const sidebar = pickUnit(liveUnits(ads, plan, 'sidebar'));
+  const inline = pickUnit(liveUnits(ads, plan, 'inline'));
+  const smtp = await readSmtp(db).catch(() => null);
+
+  return c.json({
+    appName: site.appName,
+    allowSignups: site.allowSignups,
+    maintenance: { active: site.maintenanceMode, message: site.maintenanceMessage },
+    supportEmail: site.supportEmail,
+    loginNote: site.loginNote,
+    adsEnabled: ads.enabled,
+    adsense: ads.adsenseClient
+      ? { client: ads.adsenseClient, sidebar: ads.adsenseSlotSidebar, inline: ads.adsenseSlotInline }
+      : null,
+    sponsor: { sidebar, inline },
+    // Used by the Settings page to explain where mail comes from, never the password.
+    emailConfigured: Boolean(smtp?.enabled && smtp?.host && smtp?.fromEmail),
+    advertiseWith: ads.contactEmail || site.supportEmail || null
+  });
+});
 
 /** Server health, database mode and runtime facts for the Hosting page. */
 miscRoutes.get('/status', async (c) => {
@@ -177,6 +281,6 @@ miscRoutes.put('/settings', requireUser(), async (c) => {
 
 miscRoutes.get('/quota', requireUser(), async (c) => {
   const user = c.get('user');
-  const quota = await quotaFor(getServices().db.store, user.id, user.plan);
+  const quota = await quotaFor(getServices().db.store, user.id, user.plan, await readSite(getServices().db));
   return c.json({ quota });
 });

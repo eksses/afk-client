@@ -86,20 +86,32 @@ export interface ChatLine {
 export interface UserRecord {
   id: string;
   email: string;
+  /** Sign-in name. Defaults to the part of the email before the @. */
+  username: string | null;
   displayName: string;
   passwordHash: string;
   plan: Plan;
   licenseKey: string | null;
   createdAt: string;
+  /** Installations can have more than one admin; the first is created at boot. */
+  isAdmin: boolean;
+  /** False = sign-in blocked by an admin. */
+  isActive: boolean;
+  /** Set once an admin has changed the bootstrap password. */
+  adminPasswordChangedAt: string | null;
+  lastLoginAt: string | null;
 }
 
 export interface PublicUser {
   id: string;
   email: string;
+  username: string | null;
   displayName: string;
   plan: Plan;
   isPro: boolean;
   createdAt: string;
+  isAdmin: boolean;
+  lastLoginAt: string | null;
 }
 
 export interface SessionEvent {

@@ -115,8 +115,77 @@ Copy `server/.env.example` to `server/.env`. Nothing is required for local use.
 | `STRIPE_SECRET_KEY` / `STRIPE_PRICE_PRO_MONTHLY` | — | Enable real checkout |
 | `STRIPE_WEBHOOK_SECRET` | — | Verifies `POST /api/billing/webhook` |
 | `DISCORD_ALERT_WEBHOOK` | — | Fallback alert channel for Pro users |
+| `ADMIN_EMAIL` | `admin@local` | Email for the admin created on first boot |
+| `ADMIN_PASSWORD` | `admin` | Password for that account. Change it in the panel |
+| `ADMIN_NAME` | `Administrator` | Display name for that account |
+| `SMTP_HOST` … `SMTP_REPLY_TO` | — | Optional email settings. The panel wins |
 
 The client reads `VITE_API_URL` when it is not served by the API itself.
+
+## Admin panel
+
+The first boot creates one administrator and prints it in the log:
+
+```
+[admin] Sign in as admin / admin, then change the password in Admin.
+```
+
+Sign in with the username `admin` (or the email `admin@local`) and open **Admin**
+in the sidebar — it only appears for accounts with admin rights. The panel has
+seven tabs:
+
+| Tab | What it is for |
+| --- | --- |
+| Overview | Accounts, bots, runtime, health checks, recent activity |
+| Accounts | Search, create, edit plan, pause, reset passwords, delete |
+| Email | SMTP host and credentials, test connection, send a test message |
+| Sponsors | Sponsor cards in the two reserved slots, plus AdSense ids |
+| Settings | Product name, signups, free-tier limits, maintenance notice, cleanup |
+| Your account | Change your password, email, display name and sign-in name |
+| Activity | Append-only log of every admin action |
+
+Two things are deliberately hard to get wrong: the panel refuses to remove the
+last admin or to pause/delete the account you are signed in with (409), and the
+overview keeps a red banner until the default password has been changed.
+
+### Email
+
+SMTP can be set in `server/.env` or in **Admin → Email**; the panel takes
+precedence and stores the password encrypted, so it is never returned to the
+browser. Gmail and Outlook need an app password. Outgoing mail is used for
+sponsorship enquiries, a notice when someone creates an account, and the test
+message in the panel. With email off, everything else still works.
+
+### Ads and sponsorship
+
+Sponsors live in two fixed-height boxes the app already reserves — the sidebar
+and the card under the bot console. There are no popups, no interstitials, no
+autoplay and no layout shift, and Pro accounts do not see them unless a card
+targets everyone.
+
+Each card has a slot, an audience, a weight (how often it is picked when several
+fit a slot), an optional schedule and a link. Links and images must be `https`.
+AdSense can be switched on instead by entering a `ca-pub-…` client id and slot
+ids; units render inside the same boxes.
+
+`POST /api/advertise` is the public form behind "sponsor this space". It is rate
+limited to five submissions per hour per address, stores each enquiry in the
+activity log and forwards it to the contact address.
+
+## Admin API
+
+```
+GET  /api/site                          POST /api/advertise
+GET  /api/admin/overview | /me | /settings | /ads | /email | /audit | /diagnostics
+PATCH|POST /api/admin/me                POST /api/admin/me/password | /me/email
+PUT  /api/admin/settings | /ads | /email
+POST /api/admin/email/verify | /email/test | /prune
+GET  /api/admin/users                   POST /api/admin/users
+PATCH|DELETE /api/admin/users/:id       POST /api/admin/users/:id/password | /sessions
+```
+
+Every route below `/api/admin` requires an admin session, and every write is
+recorded in the activity log with the actor's email.
 
 ## Cloud mode (24/7 hosting)
 
@@ -209,6 +278,8 @@ GET  /api/plugins/repositories          POST /api/plugins/repositories
 POST /api/plugins/repositories/:id/sync | /install
 GET  /api/billing/plans | /quota        POST /api/billing/checkout | /webhook
 POST /api/billing/license/activate      GET /api/status
+GET  /api/site                          POST /api/advertise
+GET|PUT /api/admin/…  (admin only)      see Admin panel below
 WS   /ws?token=…                        subscribe { t: 'subscribe', botId }
 ```
 

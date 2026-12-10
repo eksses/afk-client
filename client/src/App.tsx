@@ -4,11 +4,13 @@ import { AppShell } from './components/AppShell';
 import { AuthProvider, useAuth } from './state/AuthContext';
 import { LiveProvider } from './state/LiveContext';
 import { ToastProvider } from './state/ToastContext';
+import { SiteProvider } from './state/SiteContext';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { BotConsole } from './pages/BotConsole';
 import { Presets } from './pages/Presets';
 import { Plugins } from './pages/Plugins';
+import { Admin } from './pages/Admin';
 import { Hosting } from './pages/Hosting';
 import { Settings } from './pages/Settings';
 
@@ -32,6 +34,7 @@ function Shell() {
           <Route index element={<Dashboard />} />
           <Route path="bots/:id" element={<BotConsole />} />
           <Route path="plugins" element={<Plugins />} />
+          <Route path="admin" element={<Admin />} />
           <Route path="presets" element={<Presets />} />
           <Route path="hosting" element={<Hosting />} />
           <Route path="settings" element={<Settings />} />
@@ -45,9 +48,11 @@ function Shell() {
 export default function App() {
   return (
     <ToastProvider>
-      <AuthProvider>
-        <Shell />
-      </AuthProvider>
+      <SiteProvider>
+        <AuthProvider>
+          <Shell />
+        </AuthProvider>
+      </SiteProvider>
     </ToastProvider>
   );
 }

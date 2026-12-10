@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  Wrench,
   Boxes,
   CircleUserRound,
   Gauge,
@@ -8,6 +9,7 @@ import {
   Moon,
   Puzzle,
   Server,
+  ShieldAlert,
   Settings as SettingsIcon,
   ShieldCheck,
   Sun,
@@ -17,6 +19,8 @@ import {
 import { useAuth } from '../state/AuthContext';
 import { useLive } from '../state/LiveContext';
 import { AdSlot } from './AdSlot';
+import { SponsorSlot } from './SponsorSlot';
+import { useSite } from '../state/SiteContext';
 import { planLabel } from '../lib/format';
 
 const NAV = [
@@ -46,6 +50,8 @@ function useTheme() {
 export function AppShell() {
   const { user, logout } = useAuth();
   const { connected } = useLive();
+  const { site } = useSite();
+  const nav = user?.isAdmin ? [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert }] : NAV;
   const { theme, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -55,8 +61,9 @@ export function AppShell() {
   // on mobile so the page title is never out of view.
   const mobileTitle = location.pathname.startsWith('/bots/')
     ? 'Bot console'
-    : NAV.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))?.label ??
-      'AFK Studio';
+    : [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert, end: false }].find((item) =>
+        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
+      )?.label ?? 'AFK Studio';
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -72,13 +79,13 @@ export function AppShell() {
         <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
           <Logo />
           <div className="leading-tight">
-            <p className="text-[15px] font-semibold tracking-tight text-ink">AFK Studio</p>
+            <p className="text-[15px] font-semibold tracking-tight text-ink">{site.appName}</p>
             <p className="text-[11.5px] text-muted">Minecraft keep-alive</p>
           </div>
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Main">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -97,7 +104,11 @@ export function AppShell() {
           ))}
         </nav>
 
-        {!user?.isPro ? (
+        {site.adsEnabled || site.advertiseWith ? (
+          <div className="px-3 pb-3">
+            <SponsorSlot variant="sidebar" />
+          </div>
+        ) : !user?.isPro ? (
           <div className="px-3 pb-3">
             <AdSlot
               title="Gaming sponsor slot"
@@ -194,7 +205,7 @@ export function AppShell() {
               </button>
             </div>
             <nav className="space-y-1">
-              {NAV.map((item) => (
+              {nav.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -212,7 +223,11 @@ export function AppShell() {
               ))}
             </nav>
             <div className="mt-auto space-y-2">
-              {!user?.isPro ? <AdSlot variant="inline" /> : null}
+              {site.adsEnabled || site.advertiseWith ? (
+                <SponsorSlot variant="sidebar" />
+              ) : !user?.isPro ? (
+                <AdSlot variant="inline" />
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
@@ -229,6 +244,15 @@ export function AppShell() {
       ) : null}
 
       <main id="main" className="mx-auto w-full max-w-[1180px] px-4 pb-28 md:pb-12 md:pl-[17.5rem] md:pr-6">
+        {site.maintenance.active && !user?.isAdmin ? (
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-wait/30 bg-wait-soft px-3 py-2.5 text-[12.5px] leading-snug text-wait">
+            <Wrench size={14} className="mt-0.5 shrink-0" aria-hidden />
+            <span>
+              <span className="font-medium">Maintenance notice. </span>
+              {site.maintenance.message}
+            </span>
+          </div>
+        ) : null}
         <Outlet />
       </main>
 

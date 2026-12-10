@@ -16,10 +16,13 @@ export function toPublicUser(user: UserRecord): PublicUser {
   return {
     id: user.id,
     email: user.email,
+    username: user.username,
     displayName: user.displayName,
     plan: user.plan,
     isPro: user.plan === 'pro',
-    createdAt: user.createdAt
+    createdAt: user.createdAt,
+    isAdmin: user.isAdmin,
+    lastLoginAt: user.lastLoginAt
   };
 }
 
@@ -27,6 +30,15 @@ export function bearerToken(c: Context): string | null {
   const header = c.req.header('authorization') ?? '';
   const match = /^Bearer\s+(.+)$/i.exec(header);
   return match?.[1]?.trim() || null;
+}
+
+/** Admin-only. Runs after requireUser(), so `user` is already resolved. */
+export function requireAdmin(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const user = c.get('user');
+    if (!user || !user.isAdmin) return c.json({ error: 'Admins only.' }, 403);
+    await next();
+  };
 }
 
 /**
@@ -45,6 +57,9 @@ export function requireUser(): MiddlewareHandler<AppEnv> {
 
     const user = await store.users.findById(payload.sub);
     if (!user) return c.json({ error: 'Account not found.' }, 401);
+    if (!user.isActive) {
+      return c.json({ error: 'This account is paused. Contact the person who runs this server.' }, 403);
+    }
 
     c.set('user', user);
     c.set('plan', user.plan);

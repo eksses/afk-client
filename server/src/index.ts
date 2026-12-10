@@ -12,6 +12,8 @@ import { botRoutes } from './http/routes/bots.js';
 import { billingRoutes } from './http/routes/billing.js';
 import { miscRoutes } from './http/routes/misc.js';
 import { pluginRoutes } from './http/routes/plugins.js';
+import { adminRoutes } from './http/routes/admin.js';
+import { ensureAdminAccount } from './services/adminBootstrap.js';
 import { syncOfficialPlugins } from './plugins/boot.js';
 import { attachLiveSocket } from './ws/liveSocket.js';
 import { startUsageMeter } from './services/usageMeter.js';
@@ -33,6 +35,19 @@ async function main(): Promise<void> {
   const db = await initDatabase();
   const manager = new BotManager();
   manager.attachDatabase(db);
+
+  // First boot on a fresh install: create the administrator (admin / admin).
+  try {
+    const bootstrap = await ensureAdminAccount(db);
+    if (bootstrap.created) {
+      console.log(`[admin] Created administrator account ${bootstrap.email}`);
+      if (bootstrap.usingDefaultCredentials) {
+        console.log(`[admin] Sign in as ${bootstrap.username ?? 'admin'} / admin, then change the password in Admin.`);
+      }
+    }
+  } catch (error) {
+    console.warn(`[admin] Could not prepare the admin account: ${(error as Error).message}`);
+  }
 
   // Built-in plugins are re-validated on every boot, so a shipped update lands
   // without a manual migration. Failures are logged, never fatal.
@@ -75,6 +90,7 @@ async function main(): Promise<void> {
   app.route('/api/auth', authRoutes);
   app.route('/api/bots', botRoutes);
   app.route('/api/plugins', pluginRoutes);
+  app.route('/api/admin', adminRoutes);
   app.route('/api/billing', billingRoutes);
   app.route('/api', miscRoutes);
 

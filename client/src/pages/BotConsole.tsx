@@ -18,6 +18,8 @@ import {
   Utensils
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
+import { SponsorSlot } from '../components/SponsorSlot';
+import { useSite } from '../state/SiteContext';
 import { BotForm } from '../components/BotForm';
 import { BotPlugins } from '../components/plugins/BotPlugins';
 import { ChatConsole } from '../components/ChatConsole';
@@ -53,6 +55,7 @@ export function BotConsole() {
   const [params, setParams] = useSearchParams();
   const { subscribe } = useLive();
   const { user } = useAuth();
+  const { site } = useSite();
   const toast = useToast();
 
   const [bot, setBot] = useState<Bot | null>(null);
@@ -365,7 +368,9 @@ export function BotConsole() {
             }}
           />
 
-          {!user?.isPro ? (
+          {site.adsEnabled || site.advertiseWith ? (
+            <SponsorSlot variant="inline" />
+          ) : !user?.isPro ? (
             <AdSlot
               variant="inline"
               title="Sponsor slot"

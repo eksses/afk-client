@@ -88,13 +88,54 @@ export interface BotInput {
   autoReconnect?: boolean | null;
 }
 
+export interface SiteInfo {
+  appName: string;
+  allowSignups: boolean;
+  maintenance: { active: boolean; message: string };
+  supportEmail: string;
+  loginNote: string;
+  adsEnabled: boolean;
+  adsense: { client: string; sidebar: string; inline: string } | null;
+  sponsor: { sidebar: SponsorUnit | null; inline: SponsorUnit | null };
+  emailConfigured: boolean;
+  advertiseWith: string | null;
+}
+
+export interface SponsorUnit {
+  id: string;
+  title: string;
+  body: string;
+  cta: string;
+  href: string;
+  imageUrl: string;
+  slot: 'sidebar' | 'inline';
+  audience: 'free' | 'everyone';
+  enabled: boolean;
+}
+
 export const api = {
-  serverInfo: () => request<{ mode: string; billingEnabled: boolean; version: string }>('/auth/server-info'),
+  serverInfo: () =>
+    request<{
+      mode: string;
+      billingEnabled: boolean;
+      version: string;
+      appName: string;
+      allowSignups: boolean;
+      loginNote: string;
+      supportEmail: string;
+    }>('/auth/server-info'),
+  site: () => request<SiteInfo>('/site'),
+  advertise: (body: { name: string; email: string; company?: string; message: string; budget?: string }) =>
+    request<{ ok: true; delivered: boolean; note: string }>('/advertise', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
 
   signup: (body: { email: string; password: string; displayName: string }) =>
     request<{ token: string; user: User }>('/auth/signup', { method: 'POST', body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     request<{ token: string; user: User }>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+
   me: () => request<{ user: User }>('/auth/me'),
   updateMe: (body: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
     request<{ user: User }>('/auth/me', { method: 'PATCH', body: JSON.stringify(body) }),
@@ -208,6 +249,167 @@ export const api = {
   settings: () => request<{ settings: Record<string, string> }>('/settings'),
   saveSettings: (settings: Record<string, string>) =>
     request<{ settings: Record<string, string> }>('/settings', { method: 'PUT', body: JSON.stringify(settings) })
+};
+
+/* ── admin ──────────────────────────────────────────────────────────── */
+
+export interface AdminOverview {
+  users: { total: number; admins: number; pro: number; paused: number; newToday: number; newThisWeek: number };
+  bots: { total: number; running: number; online: number; cloud: number; local: number };
+  plugins: { installed: number; bindings: number };
+  usage: { cloudMinutesToday: number };
+  runtime: { uptimeSeconds: number; memoryMb: number; node: string; platform: string; mode: string; isolation: string };
+  email: { configured: boolean; fromEmail: string | null };
+  ads: { enabled: boolean; units: number };
+  security: { usingDefaultAdminPassword: boolean };
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  displayName: string;
+  plan: 'free' | 'pro';
+  isAdmin: boolean;
+  isActive: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  bots: number;
+  running: number;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  actorEmail: string;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface SmtpForm {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  requireTls: boolean;
+  username: string;
+  fromName: string;
+  fromEmail: string;
+  replyTo: string;
+  hasPassword: boolean;
+}
+
+export interface AdUnitForm {
+  id?: string;
+  title: string;
+  body: string;
+  cta: string;
+  href: string;
+  imageUrl: string;
+  slot: 'sidebar' | 'inline';
+  audience: 'free' | 'everyone';
+  weight: number;
+  enabled: boolean;
+  startAt: string;
+  endAt: string;
+}
+
+export interface AdsForm {
+  enabled: boolean;
+  units: AdUnitForm[];
+  contactEmail: string;
+  contactNote: string;
+  adsenseClient: string;
+  adsenseSlotSidebar: string;
+  adsenseSlotInline: string;
+}
+
+export interface SiteSettingsForm {
+  appName: string;
+  supportEmail: string;
+  allowSignups: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  freeCloudMinutesPerDay: number;
+  freeCloudBotSlots: number;
+  maxLocalBots: number;
+  defaultPlan: 'free' | 'pro';
+  loginNote: string;
+}
+
+export const adminApi = {
+  overview: () =>
+    request<{
+      overview: AdminOverview;
+      appName: string;
+      adminEmail: string;
+      usingDefaultPassword: boolean;
+      recent: AdminAuditEntry[];
+    }>('/admin/overview'),
+  me: () =>
+    request<{
+      id: string;
+      email: string;
+      username: string | null;
+      displayName: string;
+      createdAt: string;
+      lastLoginAt: string | null;
+      usingDefaultPassword: boolean;
+    }>('/admin/me'),
+  updateMe: (body: { displayName?: string; username?: string }) =>
+    request<{ ok: true; username: string | null; displayName: string }>('/admin/me', {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request<{ ok: true }>('/admin/me/password', { method: 'POST', body: JSON.stringify(body) }),
+  changeEmail: (body: { email: string; password: string }) =>
+    request<{ ok: true; email: string }>('/admin/me/email', { method: 'POST', body: JSON.stringify(body) }),
+
+  users: (params: { search?: string; plan?: string; limit?: number; offset?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.search) query.set('search', params.search);
+    if (params.plan) query.set('plan', params.plan);
+    if (params.limit) query.set('limit', String(params.limit));
+    if (params.offset) query.set('offset', String(params.offset));
+    const suffix = query.toString();
+    return request<{ users: AdminUserRow[]; total: number; limit: number; offset: number }>(
+      `/admin/users${suffix ? `?${suffix}` : ''}`
+    );
+  },
+  createUser: (body: {
+    email: string;
+    username?: string;
+    displayName: string;
+    password: string;
+    plan?: 'free' | 'pro';
+    isAdmin?: boolean;
+  }) => request<{ user: User }>('/admin/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (
+    id: string,
+    body: { displayName?: string; plan?: 'free' | 'pro'; isAdmin?: boolean; isActive?: boolean; password?: string }
+  ) => request<{ user: User | null }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteUser: (id: string) => request<{ ok: true; botsRemoved: number }>(`/admin/users/${id}`, { method: 'DELETE' }),
+
+  email: () => request<{ settings: SmtpForm }>('/admin/email'),
+  saveEmail: (body: Partial<SmtpForm> & { password?: string; clearPassword?: boolean }) =>
+    request<{ settings: SmtpForm }>('/admin/email', { method: 'PUT', body: JSON.stringify(body) }),
+  verifyEmail: () => request<{ ok: boolean; error?: string }>('/admin/email/verify', { method: 'POST', body: '{}' }),
+  testEmail: (to: string) =>
+    request<{ ok: boolean; error?: string }>('/admin/email/test', { method: 'POST', body: JSON.stringify({ to }) }),
+
+  ads: () => request<{ ads: AdsForm }>('/admin/ads'),
+  saveAds: (body: Partial<AdsForm>) => request<{ ads: AdsForm }>('/admin/ads', { method: 'PUT', body: JSON.stringify(body) }),
+
+  settings: () =>
+    request<{ settings: SiteSettingsForm; smtp: SmtpForm; ads: AdsForm }>('/admin/settings'),
+  saveSettings: (body: Partial<SiteSettingsForm>) =>
+    request<{ settings: SiteSettingsForm }>('/admin/settings', { method: 'PUT', body: JSON.stringify(body) }),
+
+  audit: (limit = 50) => request<{ entries: AdminAuditEntry[] }>(`/admin/audit?limit=${limit}`),
+  diagnostics: () =>
+    request<{ checks: { name: string; ok: boolean; detail: string }[]; at: string }>('/admin/diagnostics'),
+  prune: () => request<{ ok: true }>('/admin/maintenance/prune', { method: 'POST', body: '{}' })
 };
 
 /** WebSocket URL that works behind Vite's dev proxy and in production. */

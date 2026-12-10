@@ -13,7 +13,12 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free',
   license_key TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  username TEXT,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  admin_password_changed_at TEXT,
+  last_login_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS mc_bots (
@@ -103,7 +108,12 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free',
   license_key TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  username TEXT,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  admin_password_changed_at TEXT,
+  last_login_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS mc_bots (

@@ -4,6 +4,7 @@ import { requireUser, type AppEnv } from '../middleware.js';
 import { getServices } from '../context.js';
 import { createBot, toPublicBot, updateBot } from '../../services/botService.js';
 import { checkCanStartBot, quotaFor } from '../../services/quota.js';
+import { readSite } from '../../services/siteConfig.js';
 import { friendlyNetworkError } from '../../lib/friendly.js';
 import type { BotInput } from '../../types.js';
 
@@ -43,7 +44,8 @@ botRoutes.get('/', async (c) => {
   const { manager } = getServices();
   const user = c.get('user');
   const bots = await store.bots.listForUser(user.id);
-  const quota = await quotaFor(store, user.id, user.plan);
+  const site = await readSite(getServices().db);
+  const quota = await quotaFor(store, user.id, user.plan, site);
   return c.json({ bots: bots.map((bot) => toPublicBot(bot, manager)), quota });
 });
 
@@ -55,6 +57,19 @@ botRoutes.post('/', async (c) => {
 
   const { store } = getServices().db;
   const { manager } = getServices();
+
+  // The admin panel can lower the cap for this installation at any time.
+  const site = await readSite(getServices().db);
+  const existing = await store.bots.listForUser(user.id);
+  if (existing.length >= site.maxLocalBots) {
+    return c.json(
+      {
+        error: `This server allows ${site.maxLocalBots} bot${site.maxLocalBots === 1 ? '' : 's'} per account. Remove one first.`,
+        code: 'limit'
+      },
+      409
+    );
+  }
 
   try {
     const record = await createBot(store, user.id, parsed.data as BotInput);
@@ -115,7 +130,8 @@ botRoutes.post('/:id/start', async (c) => {
   const { store } = getServices().db;
   const { manager } = getServices();
 
-  const check = await checkCanStartBot(store, { id: user.id, plan: user.plan }, bot);
+  const site = await readSite(getServices().db);
+  const check = await checkCanStartBot(store, { id: user.id, plan: user.plan }, bot, site);
   if (!check.allowed) return c.json({ error: check.message, code: 'quota' }, 402);
 
   if (manager.runningCount() >= 200) {

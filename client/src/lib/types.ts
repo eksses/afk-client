@@ -45,10 +45,14 @@ export interface Bot {
 export interface User {
   id: string;
   email: string;
+  /** Sign-in name; defaults to the part of the email before the @. */
+  username: string | null;
   displayName: string;
   plan: Plan;
   isPro: boolean;
   createdAt: string;
+  isAdmin: boolean;
+  lastLoginAt: string | null;
 }
 
 export interface ChatLine {

@@ -20,7 +20,8 @@
     "seed": "npm --workspace server run seed",
     "desktop:dev": "npm --workspace client run build && cd desktop && cargo tauri dev",
     "mobile:sync": "npm --workspace client run build && cd mobile && npx cap sync",
-    "smoke": "npm --workspace server run smoke"
+    "smoke": "npm --workspace server run smoke",
+    "admin:smoke": "npm --workspace server run admin:smoke"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

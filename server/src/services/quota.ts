@@ -17,7 +17,14 @@ export function minutesRemainingToday(): number {
  * Free tier: unlimited local bots, one cloud slot with a daily runtime budget.
  * Pro: no limits.
  */
-export async function quotaFor(store: IDataStore, userId: string, plan: Plan): Promise<QuotaSnapshot> {
+export async function quotaFor(
+  store: IDataStore,
+  userId: string,
+  plan: Plan,
+  limits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
+): Promise<QuotaSnapshot> {
+  const freeSlots = limits.freeCloudBotSlots ?? config.quota.freeCloudBotSlots;
+  const freeMinutes = limits.freeCloudMinutesPerDay ?? config.quota.freeCloudMinutesPerDay;
   const day = todayKey();
   const [cloudBotsUsed, minutesUsedToday] = await Promise.all([
     store.bots.countByMode(userId, 'cloud'),
@@ -27,10 +34,10 @@ export async function quotaFor(store: IDataStore, userId: string, plan: Plan): P
   const unlimited = plan === 'pro';
   return {
     mode: config.dbModeRequested,
-    cloudBotSlots: unlimited ? config.quota.proCloudBotSlots : config.quota.freeCloudBotSlots,
+    cloudBotSlots: unlimited ? config.quota.proCloudBotSlots : freeSlots,
     cloudBotsUsed,
     minutesUsedToday,
-    minutesLimit: unlimited ? null : config.quota.freeCloudMinutesPerDay,
+    minutesLimit: unlimited ? null : freeMinutes,
     unlimited,
     resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString()
   };
@@ -44,11 +51,12 @@ export interface PlanCheck {
 export async function checkCanStartBot(
   store: IDataStore,
   user: { id: string; plan: Plan },
-  record: BotRecord
+  record: BotRecord,
+  limits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
 ): Promise<PlanCheck> {
   if (user.plan === 'pro') return { allowed: true };
 
-  const snapshot = await quotaFor(store, user.id, user.plan);
+  const snapshot = await quotaFor(store, user.id, user.plan, limits);
 
   if (record.runMode === 'cloud') {
     if (snapshot.cloudBotsUsed > snapshot.cloudBotSlots) {
@@ -58,9 +66,10 @@ export async function checkCanStartBot(
       };
     }
     if (snapshot.minutesLimit !== null && snapshot.minutesUsedToday >= snapshot.minutesLimit) {
+      const hours = Math.max(1, Math.round((limits.freeCloudMinutesPerDay ?? config.quota.freeCloudMinutesPerDay) / 60));
       return {
         allowed: false,
-        message: `Today's ${Math.round(config.quota.freeCloudMinutesPerDay / 60)} hours of cloud time are used up. Cloud bots restart at midnight UTC, or upgrade to Pro for unlimited time.`
+        message: `Today's ${hours} hour${hours === 1 ? '' : 's'} of cloud time are used up. Cloud bots restart at midnight UTC, or upgrade to Pro for unlimited time.`
       };
     }
   }

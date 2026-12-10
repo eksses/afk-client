@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, RefreshCw, Server, WifiOff } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
+import { SponsorSlot } from '../components/SponsorSlot';
+import { useSite } from '../state/SiteContext';
 import { BotCard } from '../components/BotCard';
 import { BotForm } from '../components/BotForm';
 import { BotCardSkeleton, Button, Card, EmptyState } from '../components/ui';
@@ -14,6 +16,7 @@ import { durationSince, formatMinutes } from '../lib/format';
 
 export function Dashboard() {
   const { user } = useAuth();
+  const { site } = useSite();
   const { subscribe, connected } = useLive();
   const toast = useToast();
 
@@ -146,7 +149,11 @@ export function Dashboard() {
         }
       />
 
-      {user?.isPro ? null : (
+      {site.adsEnabled || site.advertiseWith ? (
+        <div className="mb-4">
+          <SponsorSlot variant="inline" />
+        </div>
+      ) : user?.isPro ? null : (
         <div className="mb-4">
           <AdSlot
             variant="inline"

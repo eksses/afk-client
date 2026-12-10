@@ -122,6 +122,45 @@ PluginController  ──post──▶  WorkerPluginRuntime
 - With `BOT_ISOLATION=false` the same `WorkerPluginRuntime` runs in the API
   process instead, so development behaves identically without the extra thread.
 
+## Installation settings and ads
+
+Two rows in `settings` hold everything an operator can change without a redeploy:
+
+- `site.config` — product name, signups on/off, default plan for new accounts,
+  free-tier limits, maintenance notice, support email, login note.
+- `ads.config` — sponsor units, contact address, AdSense ids.
+
+`services/siteConfig.ts` owns both: defaults, zod shapes, readers and the
+weighted pick that decides which live unit a slot gets. Every request that cares
+reads through it, so a saved setting applies on the next request instead of
+after a restart. Environment variables stay the source of truth for things that
+cannot change at runtime (port, JWT secret, database).
+
+The public `GET /api/site` payload is the only way the browser learns any of
+this. It is deliberately narrow: no credentials, no user counts, no SMTP host —
+just copy, flags and the one sponsor unit each slot should show.
+
+Sponsor units are rendered by `SponsorSlot` into two places that already reserve
+space for them (the sidebar and the card under the console). Neither resizes
+when a unit loads, and Pro accounts are filtered out server-side rather than in
+the browser.
+
+## Admin panel
+
+`routes/admin.ts` is one router mounted at `/api/admin`, guarded by
+`requireAdmin` after `requireAuth`. The client page is a tab shell over the same
+seven sections; the tab list is a convenience, never the gate.
+
+Bootstrap (`services/adminBootstrap.ts`) runs once at boot: if no admin exists,
+it creates `admin@local` with the password `admin` and sets a
+`admin.defaultCredentials` flag. Changing the password clears the flag, which is
+what the overview banner watches. An existing admin is never modified, so
+`ADMIN_*` variables cannot silently reset a live installation.
+
+Guard rails are enforced in the route, not the UI: removing the last admin or
+pausing/deleting yourself returns 409, and pausing an account stops its bots
+before the write returns.
+
 ## Security
 
 - Passwords: bcrypt. Sessions: HS256 JWT, 30 days.

@@ -2,10 +2,12 @@ import { config } from '../config.js';
 import { SqlHistoryStore, MongoHistoryStore } from './history.js';
 import type { IDataStore, IHistoryStore } from './repositories.js';
 import { SqlStore } from './SqlStore.js';
-import { createPostgresDriver, createSqliteDriver } from './sqlDriver.js';
+import { createPostgresDriver, createSqliteDriver, type SqlDriver } from './sqlDriver.js';
 
 export interface Database {
   store: IDataStore;
+  /** The raw driver, for the few aggregate queries the admin panel runs. */
+  driver: SqlDriver;
   history: IHistoryStore;
   /** True when cloud mode was requested but we had to fall back. */
   fellBackToLocal: boolean;
@@ -46,6 +48,7 @@ export async function initDatabase(): Promise<Database> {
 
       return {
         store,
+        driver,
         history,
         fellBackToLocal: false,
         close: async () => {
@@ -67,6 +70,7 @@ export async function initDatabase(): Promise<Database> {
 
   return {
     store,
+    driver,
     history,
     fellBackToLocal: wantsCloud,
     close: async () => {

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from '../../config.js';
 import { newLicenseKey } from '../../lib/tokens.js';
 import { getServices } from '../context.js';
+import { readSite } from '../../services/siteConfig.js';
 import { requireUser, toPublicUser, type AppEnv } from '../middleware.js';
 import { quotaFor } from '../../services/quota.js';
 import type { SubscriptionRecord } from '../../types.js';
@@ -50,7 +51,7 @@ billingRoutes.get('/plans', (c) => {
 
 billingRoutes.get('/quota', requireUser(), async (c) => {
   const user = c.get('user');
-  const quota = await quotaFor(getServices().db.store, user.id, user.plan);
+  const quota = await quotaFor(getServices().db.store, user.id, user.plan, await readSite(getServices().db));
   return c.json({ quota });
 });
 

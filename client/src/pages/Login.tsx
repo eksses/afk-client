@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../state/AuthContext';
+import { useSite } from '../state/SiteContext';
 import { Button, Field, inputClass } from '../components/ui';
 
 export function Login() {
   const { login, signup } = useAuth();
+  const { site } = useSite();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,7 +49,7 @@ export function Login() {
               <path d="M9 12h.01M15 12h.01M9.5 15.5h5" />
             </svg>
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">AFK Studio</span>
+          <span className="text-[15px] font-semibold tracking-tight">{site.appName}</span>
         </div>
         <button
           type="button"
@@ -89,7 +91,7 @@ export function Login() {
 
           <div className="p-6 md:p-8">
             <div className="mb-5 inline-flex rounded-lg border border-line p-0.5">
-              {(['signin', 'signup'] as const).map((value) => (
+              {(site.allowSignups ? (['signin', 'signup'] as const) : (['signin'] as const)).map((value) => (
                 <button
                   key={value}
                   type="button"
@@ -121,16 +123,20 @@ export function Login() {
                 </Field>
               ) : null}
 
-              <Field label="Email" htmlFor="email">
+              <Field
+                label={mode === 'signin' ? 'Email or username' : 'Email'}
+                htmlFor="email"
+                hint={mode === 'signin' ? undefined : 'You will sign in with this.'}
+              >
                 <input
                   id="email"
-                  type="email"
+                  type={mode === 'signin' ? 'text' : 'email'}
                   className={inputClass}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  autoComplete="email"
+                  autoComplete={mode === 'signin' ? 'username' : 'email'}
                   required
-                  placeholder="you@example.com"
+                  placeholder={mode === 'signin' ? 'you@example.com or admin' : 'you@example.com'}
                 />
               </Field>
 
@@ -171,6 +177,28 @@ export function Login() {
                 {mode === 'signin' ? 'Sign in' : 'Create account'}
               </Button>
             </form>
+
+            {site.loginNote ? (
+              <p className="mt-3 rounded-lg border border-line bg-surface-2 px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft">
+                {site.loginNote}
+              </p>
+            ) : null}
+
+            {!site.allowSignups ? (
+              <p className="mt-3 text-center text-[12px] leading-relaxed text-muted">
+                New accounts are closed on this server.
+                {site.supportEmail ? (
+                  <>
+                    {' '}
+                    Ask{' '}
+                    <a href={`mailto:${site.supportEmail}`} className="font-medium text-brand hover:underline">
+                      {site.supportEmail}
+                    </a>{' '}
+                    for access.
+                  </>
+                ) : null}
+              </p>
+            ) : null}
 
             <p className="mt-4 text-center text-[12px] leading-relaxed text-muted">
               Your server password is encrypted before it is stored and is never shown again.

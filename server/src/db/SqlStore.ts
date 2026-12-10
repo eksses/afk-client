@@ -8,16 +8,23 @@ import type {
 import type { IDataStore, UsageRow } from './repositories.js';
 import type { SqlDriver } from './sqlDriver.js';
 import { PluginStore } from './pluginStore.js';
+import { AdminStore } from './adminStore.js';
+import { adminSchemaPostgres, adminSchemaSqlite, ensureColumn } from './adminSchema.js';
 import { pluginSchemaPostgres, pluginSchemaSqlite, postgresSchema, sqliteSchema } from './schema.js';
 
 interface UserRow {
   id: string;
   email: string;
+  username: string | null;
   display_name: string;
   password_hash: string;
   plan: string;
   license_key: string | null;
   created_at: string;
+  is_admin: number | null;
+  is_active: number | null;
+  admin_password_changed_at: string | null;
+  last_login_at: string | null;
 }
 
 interface BotRow {
@@ -59,11 +66,16 @@ interface SubscriptionRow {
 const toUser = (row: UserRow): UserRecord => ({
   id: row.id,
   email: row.email,
+  username: row.username,
   displayName: row.display_name,
   passwordHash: row.password_hash,
   plan: row.plan === 'pro' ? 'pro' : 'free',
   licenseKey: row.license_key,
-  createdAt: row.created_at
+  createdAt: row.created_at,
+  isAdmin: Number(row.is_admin ?? 0) === 1,
+  isActive: Number(row.is_active ?? 1) === 1,
+  adminPasswordChangedAt: row.admin_password_changed_at ?? null,
+  lastLoginAt: row.last_login_at ?? null
 });
 
 const toBot = (row: BotRow): BotRecord => ({
@@ -137,9 +149,17 @@ export class SqlStore implements IDataStore {
   readonly info: DbInfo;
   /** Phase 2 plugin tables, sharing the same driver as the rest of the store. */
   readonly plugins: PluginStore;
+  /** Installation-wide settings and the admin activity log. */
+  readonly admin: AdminStore;
+
+  /** Exposed for aggregate queries in the admin panel. */
+  get driver(): SqlDriver {
+    return this.db;
+  }
 
   constructor(private readonly db: SqlDriver) {
     this.plugins = new PluginStore(db);
+    this.admin = new AdminStore(db);
     this.info =
       db.dialect === 'sqlite'
         ? {
@@ -162,24 +182,47 @@ export class SqlStore implements IDataStore {
   async migrate(): Promise<void> {
     await this.db.exec(this.db.dialect === 'sqlite' ? sqliteSchema : postgresSchema);
     await this.db.exec(this.db.dialect === 'sqlite' ? pluginSchemaSqlite : pluginSchemaPostgres);
+    await this.db.exec(this.db.dialect === 'sqlite' ? adminSchemaSqlite : adminSchemaPostgres);
+
+    // Existing installations predate admin accounts: add the columns in place.
+    const run = (sql: string, params?: unknown[]) => this.db.run(sql, params);
+    const get = <T>(sql: string, params?: unknown[]) => this.db.get<T>(sql, params);
+    await ensureColumn(run, get, 'users', 'username', 'TEXT');
+    await ensureColumn(run, get, 'users', 'is_admin', 'INTEGER NOT NULL DEFAULT 0');
+    await ensureColumn(run, get, 'users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+    await ensureColumn(run, get, 'users', 'admin_password_changed_at', 'TEXT');
+    await ensureColumn(run, get, 'users', 'last_login_at', 'TEXT');
   }
 
   users = {
-    create: async (input: { id: string; email: string; displayName: string; passwordHash: string }): Promise<UserRecord> => {
+    create: async (input: {
+      id: string;
+      email: string;
+      displayName: string;
+      passwordHash: string;
+      username?: string | null;
+    }): Promise<UserRecord> => {
       const createdAt = new Date().toISOString();
+      const email = input.email.toLowerCase();
+      const username = input.username ? input.username.toLowerCase() : email.split('@')[0] || null;
       await this.db.run(
-        `INSERT INTO users (id, email, display_name, password_hash, plan, license_key, created_at)
-         VALUES (?, ?, ?, ?, 'free', NULL, ?)`,
-        [input.id, input.email.toLowerCase(), input.displayName, input.passwordHash, createdAt]
+        `INSERT INTO users (id, email, display_name, password_hash, plan, license_key, created_at, username)
+         VALUES (?, ?, ?, ?, 'free', NULL, ?, ?)`,
+        [input.id, email, input.displayName, input.passwordHash, createdAt, username]
       );
       return {
         id: input.id,
-        email: input.email.toLowerCase(),
+        email,
+        username,
         displayName: input.displayName,
         passwordHash: input.passwordHash,
         plan: 'free',
         licenseKey: null,
-        createdAt
+        createdAt,
+        isAdmin: false,
+        isActive: true,
+        adminPasswordChangedAt: null,
+        lastLoginAt: null
       };
     },
     findByEmail: async (email: string): Promise<UserRecord | null> => {
@@ -190,6 +233,19 @@ export class SqlStore implements IDataStore {
       const row = await this.db.get<UserRow>('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
       return row ? toUser(row) : null;
     },
+    findByUsername: async (username: string): Promise<UserRecord | null> => {
+      const row = await this.db.get<UserRow>(
+        'SELECT * FROM users WHERE LOWER(username) = ? LIMIT 1',
+        [username.trim().toLowerCase()]
+      );
+      return row ? toUser(row) : null;
+    },
+    setUsername: async (id: string, username: string): Promise<void> => {
+      await this.db.run('UPDATE users SET username = ? WHERE id = ?', [username.trim().toLowerCase(), id]);
+    },
+    setEmail: async (id: string, email: string): Promise<void> => {
+      await this.db.run('UPDATE users SET email = ? WHERE id = ?', [email.trim().toLowerCase(), id]);
+    },
     setPlan: async (id: string, plan: Plan, licenseKey: string | null): Promise<void> => {
       await this.db.run('UPDATE users SET plan = ?, license_key = ? WHERE id = ?', [plan, licenseKey, id]);
     },
@@ -198,6 +254,55 @@ export class SqlStore implements IDataStore {
     },
     setDisplayName: async (id: string, displayName: string): Promise<void> => {
       await this.db.run('UPDATE users SET display_name = ? WHERE id = ?', [displayName, id]);
+    },
+    setAdmin: async (id: string, isAdmin: boolean): Promise<void> => {
+      await this.db.run('UPDATE users SET is_admin = ? WHERE id = ?', [isAdmin ? 1 : 0, id]);
+    },
+    setActive: async (id: string, isActive: boolean): Promise<void> => {
+      await this.db.run('UPDATE users SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, id]);
+    },
+    touchLogin: async (id: string): Promise<void> => {
+      await this.db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [new Date().toISOString(), id]);
+    },
+    markAdminPasswordChanged: async (id: string): Promise<void> => {
+      await this.db.run('UPDATE users SET admin_password_changed_at = ? WHERE id = ?', [new Date().toISOString(), id]);
+    },
+    /** Admin panel list, newest first, with a search box that matches email or name. */
+    list: async (options: { search?: string; plan?: Plan | 'all'; limit?: number; offset?: number } = {}): Promise<{ users: UserRecord[]; total: number }> => {
+      const limit = Math.min(200, Math.max(1, options.limit ?? 50));
+      const offset = Math.max(0, options.offset ?? 0);
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (options.search) {
+        where.push('(LOWER(email) LIKE ? OR LOWER(display_name) LIKE ? OR LOWER(COALESCE(username, \'\')) LIKE ?)');
+        const needle = `%${options.search.toLowerCase()}%`;
+        params.push(needle, needle, needle);
+      }
+      if (options.plan && options.plan !== 'all') {
+        where.push('plan = ?');
+        params.push(options.plan);
+      }
+      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const totalRow = await this.db.get<{ count: number | string }>(`SELECT COUNT(*) as count FROM users ${clause}`, params);
+      const rows = await this.db.all<UserRow>(
+        `SELECT * FROM users ${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      );
+      return { users: rows.map(toUser), total: Number(totalRow?.count ?? 0) };
+    },
+    countAll: async (): Promise<number> => {
+      const row = await this.db.get<{ count: number | string }>('SELECT COUNT(*) as count FROM users');
+      return Number(row?.count ?? 0);
+    },
+    countAdmins: async (): Promise<number> => {
+      const row = await this.db.get<{ count: number | string }>('SELECT COUNT(*) as count FROM users WHERE is_admin = 1');
+      return Number(row?.count ?? 0);
+    },
+    remove: async (id: string): Promise<void> => {
+      await this.db.run('DELETE FROM settings WHERE user_id = ?', [id]);
+      await this.db.run('DELETE FROM usage_daily WHERE user_id = ?', [id]);
+      await this.db.run('DELETE FROM mc_bots WHERE user_id = ?', [id]);
+      await this.db.run('DELETE FROM users WHERE id = ?', [id]);
     }
   };
 

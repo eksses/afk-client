@@ -23,12 +23,29 @@ export interface UsageRow {
  */
 export interface IDataStore {
   users: {
-    create(input: { id: string; email: string; displayName: string; passwordHash: string }): Promise<UserRecord>;
+    create(input: {
+      id: string;
+      email: string;
+      displayName: string;
+      passwordHash: string;
+      username?: string | null;
+    }): Promise<UserRecord>;
     findByEmail(email: string): Promise<UserRecord | null>;
+    findByUsername(username: string): Promise<UserRecord | null>;
     findById(id: string): Promise<UserRecord | null>;
+    setUsername(id: string, username: string): Promise<void>;
+    setEmail(id: string, email: string): Promise<void>;
     setPlan(id: string, plan: Plan, licenseKey: string | null): Promise<void>;
     setPassword(id: string, passwordHash: string): Promise<void>;
     setDisplayName(id: string, displayName: string): Promise<void>;
+    setAdmin(id: string, isAdmin: boolean): Promise<void>;
+    setActive(id: string, isActive: boolean): Promise<void>;
+    touchLogin(id: string): Promise<void>;
+    markAdminPasswordChanged(id: string): Promise<void>;
+    list(options?: { search?: string; plan?: Plan | 'all'; limit?: number; offset?: number }): Promise<{ users: UserRecord[]; total: number }>;
+    countAll(): Promise<number>;
+    countAdmins(): Promise<number>;
+    remove(id: string): Promise<void>;
   };
   bots: {
     listForUser(userId: string): Promise<BotRecord[]>;
@@ -54,6 +71,8 @@ export interface IDataStore {
   };
   /** Phase 2: plugins, repositories, bot bindings and scoped KV storage. */
   plugins?: import('./pluginStore.js').PluginStore;
+  /** Installation settings + admin audit log. */
+  admin?: import('./adminStore.js').AdminStore;
   close(): Promise<void>;
   info: DbInfo;
 }

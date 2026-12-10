@@ -1,16 +1,30 @@
 import { initDatabase } from '../db/index.js';
 import { hashPassword } from '../lib/tokens.js';
 import { randomUUID } from 'node:crypto';
+import { ensureAdminAccount } from '../services/adminBootstrap.js';
 
 /**
- * Creates a demo account so the UI can be explored without signing up.
- * Run with: npm run seed
+ * Creates a demo account and an administrator account so the UI can be
+ * explored without signing up. Run with: npm run seed
+ *
+ * The admin comes from the same bootstrap used at boot, so the credentials are
+ * whatever ADMIN_EMAIL / ADMIN_PASSWORD say (admin / admin by default).
  */
 const DEMO_EMAIL = 'demo@afk.studio';
 const DEMO_PASSWORD = 'demo12345';
 
 async function main() {
   const db = await initDatabase();
+
+  // Runs first so a fresh database has someone who can open the admin panel.
+  const admin = await ensureAdminAccount(db);
+  if (admin.created) {
+    console.log(`Administrator created: ${admin.username ?? admin.email} / (see ADMIN_PASSWORD, default admin)`);
+    console.log('Change the password in Admin → Your account after signing in.');
+  } else {
+    console.log(`Administrator already exists: ${admin.username ?? admin.email}`);
+  }
+
   const existing = await db.store.users.findByEmail(DEMO_EMAIL);
 
   if (existing) {
