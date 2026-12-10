@@ -116,18 +116,15 @@ jobs:
           path: .pkg-cache
           key: pkg-${{ runner.os }}-node22
 
-      # @yao-pkg/pkg turns the API + bot engine into one binary next to the app,
-      # so a desktop install needs no Node on the user's machine. The target
-      # triple must match what Tauri expects in src-tauri/binaries.
+      # One script does this for both workflows, so a fix lands in both. It pins
+      # the Node base binary and fetches it before packaging: pkg's own fallback
+      # is to compile Node from source, which cannot succeed on a bare runner.
       - name: Bundle the server sidecar
         shell: bash
         run: |
-          npm --workspace server run build
-          EXT=""
-          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
-          npx --yes @yao-pkg/pkg server/dist/index.js \
-            --targets node22-${{ matrix.target }} \
-            --output "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${EXT}"
+          node desktop/sidecar.mjs \
+            --target "${{ matrix.target }}" \
+            --out "desktop/src-tauri/binaries/afk-server-${{ matrix.target }}${{ runner.os == 'Windows' && '.exe' || '' }}"
         env:
           PKG_CACHE_PATH: ${{ github.workspace }}/.pkg-cache
 
