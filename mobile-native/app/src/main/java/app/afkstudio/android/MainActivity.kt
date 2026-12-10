@@ -103,10 +103,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         // The engine belongs to the service; this only makes sure it is up.
-        app.afkstudio.android.BotService.start(this)
+        BotService.start(this)
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    // Non-null since API 16; the nullable override is what Kotlin refused.
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Opened from the notification, or after onboarding: make sure the list
         // is live rather than whatever was there before.
@@ -244,7 +245,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // The engine may have restarted while a settings screen was open.
-        app.afkstudio.android.BotService.start(this)
+        BotService.start(this)
         EngineLink.hello()
         EngineLink.cloudBots()
     }
