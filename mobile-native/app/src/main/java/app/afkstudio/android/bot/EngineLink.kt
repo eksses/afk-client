@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import app.afkstudio.android.node.NodeRuntime
 import org.json.JSONObject
 
 /**
@@ -31,10 +30,15 @@ object EngineLink {
     private var lastReady: JSONObject? = null
 
     init {
-        NodeRuntime.addListener { line ->
-            main.post { deliver(line) }
-        }
+        // The socket is what actually talks to the engine (see EngineSocket for
+        // why it is a socket and not the in-process channel). Lines land here on
+        // a background thread and are moved to the main thread before any view
+        // sees them.
+        EngineSocket.addListener { line -> main.post { deliver(line) } }
     }
+
+    /** Points the channel at the engine's port and keeps it connected. */
+    fun attach(port: Int) = EngineSocket.start(port)
 
     private fun deliver(line: String) {
         val event = Json.parse(line) ?: return
@@ -67,7 +71,7 @@ object EngineLink {
 
     /** Command: one JSON object with a `t` field. */
     fun send(command: JSONObject) {
-        NodeRuntime.post(command.toString())
+        EngineSocket.send(command.toString())
     }
 
     fun send(build: JSONObject.() -> Unit) {

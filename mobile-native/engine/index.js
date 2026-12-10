@@ -98,6 +98,12 @@ const port = Number(process.argv[2] ?? process.env.AFK_BRIDGE_PORT);
 if (Number.isInteger(port) && port > 0) {
   // Loopback only: nothing outside this phone can reach the engine.
   bridge = createBridge({ port, onLine: handleLine, host: '127.0.0.1' });
+  bridge.ready().catch((error) => {
+    // EADDRINUSE means an engine is already serving this port — a second copy
+    // would fight over the same store file. Step aside quietly.
+    log(`another engine owns port ${port}: ${error.code}`);
+    process.exit(0);
+  });
 } else {
   listen();
 }

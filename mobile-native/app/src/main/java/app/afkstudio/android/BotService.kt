@@ -82,7 +82,11 @@ class BotService : Service() {
         // Unpacking and starting Node reads tens of megabytes; never on the
         // main thread.
         Thread({
-            NodeRuntime.start(this, Starter.port(this))
+            val port = Starter.port(this)
+            // Start the socket first: it queues `hello` while Node is still
+            // unpacking its libraries, and delivers it the moment the port opens.
+            EngineLink.attach(port)
+            NodeRuntime.start(this, port)
             EngineLink.hello()
             if (!resumed) {
                 resumed = true
