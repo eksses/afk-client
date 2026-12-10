@@ -1,0 +1,20 @@
+# Everything the image builds for itself, or never reads.
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/build
+mobile-native
+mobile
+desktop/src-tauri/target
+desktop/src-tauri/binaries
+docs/assets
+*.md
+!README.md
+.env
+.env.*
+*.keystore
+*.db
+*.log
+coverage

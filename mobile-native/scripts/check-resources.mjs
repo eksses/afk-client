@@ -3,12 +3,14 @@
  * Catches resource problems that only aapt would otherwise report, minutes into
  * a Gradle build.
  *
- * Two of them have already cost a full CI cycle each, and neither is visible in
- * a diff:
+ * Three of them have already cost a full CI cycle each, and none is visible in a
+ * diff:
  *
  *   - the same string name defined twice (one wins, and the last one added
  *     usually has the wrong wording);
- *   - a comment containing a run of dashes, which is not valid XML.
+ *   - a comment containing a run of dashes, which is not valid XML;
+ *   - a layout pointing at a string that does not exist, which aapt only reports
+ *     after the whole resource merger has run.
  *
  * Runs in under a second, before Gradle starts, and prints the file and the
  * name so the fix is obvious.
@@ -34,6 +36,9 @@ function walk(dir) {
 const problems = [];
 const strings = new Map();
 
+/** Every name defined in values/, for the reference check at the end. */
+const defined = { string: new Set(), color: new Set(), drawable: new Set(), dimen: new Set(), style: new Set() };
+
 for (const file of walk(res)) {
   const text = readFileSync(file, 'utf8');
   const relative = path.relative(process.cwd(), file);
@@ -46,6 +51,14 @@ for (const file of walk(res)) {
     }
   }
 
+  for (const kind of Object.keys(defined)) {
+    for (const match of text.matchAll(new RegExp(`<${kind} name="([^"]+)"`, 'g'))) {
+      defined[kind].add(match[1]);
+    }
+  }
+  for (const match of text.matchAll(/<color name="([^"]+)"/g)) defined.color.add(match[1]);
+  for (const match of text.matchAll(/<dimen name="([^"]+)"/g)) defined.dimen.add(match[1]);
+
   // String and style names are global; two of either is an error, and for
   // strings it is usually a copy-paste from a later block.
   for (const match of text.matchAll(/<string name="([^"]+)"/g)) {
@@ -57,6 +70,27 @@ for (const file of walk(res)) {
       );
     } else {
       strings.set(name, relative);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// References: a layout that names a string the app does not have does not fail
+// until aapt runs, and then the message points at the merged resource number
+// rather than at the line that is wrong. Check the layouts directly instead.
+for (const file of walk(res)) {
+  if (!file.includes(`${path.sep}layout${path.sep}`) && !file.includes(`${path.sep}drawable${path.sep}`)) {
+    continue;
+  }
+  const text = readFileSync(file, 'utf8');
+  const relative = path.relative(process.cwd(), file);
+  for (const match of text.matchAll(/@(string|color|dimen|style)\/([A-Za-z0-9_.]+)/g)) {
+    const [, kind, name] = match;
+    // A value defined in this same file (a drawable with a nested shape) or an
+    // android: framework resource is not ours to check.
+    if (defined[kind] && !defined[kind].has(name)) {
+      const line = text.slice(0, match.index).split('\n').length;
+      problems.push(`${relative}:${line}: @${kind}/${name} does not exist`);
     }
   }
 }

@@ -245,4 +245,6 @@
   <string name="account_on_both">Official %1$s · your server %2$s</string>
   <string name="servers_line_both">Official server and your own</string>
   <string name="servers_line_official">Official server only · add your own</string>
+  <string name="battery_unrestricted">Run in the background</string>
+  <string name="server_address_example">https://afk.example.com</string>
 </resources>

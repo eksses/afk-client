@@ -1,0 +1,149 @@
+name: Container
+
+# The self-hosted server as a container, for the places where install.sh is not
+# an option: compose, Kubernetes, a NAS, a PaaS.
+#
+#   pull request  → build amd64 only, do not push, start the image and query it
+#   push to main  → build amd64 + arm64 and push :edge
+#   tag v*        → build amd64 + arm64 and push :<version>, :<major>.<minor>, :latest
+#
+# arm64 because an arm64 image is a Raspberry Pi, and a Pi is one of the normal
+# ways people run this. It is built under QEMU, which is slow, so it is skipped on
+# pull requests: there, the question is whether the Dockerfile still works, and
+# amd64 answers it in a quarter of the time.
+#
+# Multi-architecture is one `buildx build` with two platforms rather than two
+# jobs and a manifest merge: buildx already writes the manifest and the index,
+# and hand-merging them is a way to publish a tag that half works.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'client/**'
+      - 'Dockerfile'
+      - 'defaults.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/container.yml'
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'server/**'
+      - '.github/workflows/container.yml'
+  workflow_dispatch:
+
+concurrency:
+  # One build per ref. A force-push cancels the image it was building, because
+  # what everyone wants is the newest one.
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to the registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags come from the ref, not from a guess: a tag release gets the version
+      # and latest, main gets edge, a pull request gets a throwaway tag and is
+      # never pushed.
+      - name: Work out the tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=main
+            type=ref,event=pr
+          labels: |
+            org.opencontainers.image.title=AFK Studio server
+            org.opencontainers.image.description=Self-hosted Minecraft AFK bot server and console
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # The build is the slow part, and almost every layer is identical
+          # between a pull request and the merge that follows it.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      # A container that builds and does not start is the failure this catches.
+      # Built separately with --load because a multi-platform build leaves nothing
+      # in the local daemon to run. The cache makes this a few seconds.
+      - name: Build it locally to run it
+        run: |
+          docker buildx build --platform linux/amd64 --load -t afk-smoke . 
+
+      - name: The container starts, answers, and describes itself
+        run: |
+          set -euo pipefail
+          docker run -d --name afk -p 4000:4000 \
+            -e JWT_SECRET=ci-only-secret-not-a-real-one \
+            -e ADMIN_EMAIL=ci@example.com -e ADMIN_PASSWORD=ci-password-123 \
+            afk-smoke
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4000/api/status >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4000/api/status | grep -q '"ok"'
+          # The config endpoint is the contract a self-hosted install publishes.
+          curl -fsS http://127.0.0.1:4000/api/config | grep -q '"cloud"'
+          # And it can still sign the bootstrap admin in.
+          curl -fsS -X POST http://127.0.0.1:4000/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-password-123"}' | grep -q '"token"'
+          # It runs as a non-root user, which is the point of the runtime stage.
+          test "$(docker exec afk id -u)" != "0"
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker logs afk 2>&1 | tail -60 || true
+          docker stop afk || true
+
+      - name: What was published
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "### Published" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "Platforms: linux/amd64, linux/arm64" >> "$GITHUB_STEP_SUMMARY"

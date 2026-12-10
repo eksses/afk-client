@@ -386,6 +386,22 @@ npm run icons:desktop
 cd desktop && npm install && npm run sidecar && npm run build
 ```
 
+## Container
+
+The server is published as a container for the places where a shell script that
+wants root is not an option:
+
+```bash
+docker run -d -p 4000:4000 -v afk-data:/data \
+  -e PUBLIC_ORIGIN=https://afk.example.com \
+  -e JWT_SECRET=$(openssl rand -hex 32) \
+  ghcr.io/eksses/afk-client:latest
+```
+
+`linux/amd64` and `linux/arm64` (a Raspberry Pi is a normal way to run this), one
+volume for everything writable, runs as a non-root user, and answers `/api/config`
+so it describes itself like any other install. `:edge` tracks `main`.
+
 ## Web and self-hosting
 
 The React console and the Node server are packaged together as one archive and
@@ -420,7 +436,10 @@ node mobile-native/scripts/check-resources.mjs   # duplicate strings, bad XML
 ```
 
 CI runs all of these on every push and pull request. A tag publishes the APK, the
-web bundle and, when `DESKTOP_RELEASES` is on, the desktop installers.
+web bundle, a multi-architecture container image and, when `DESKTOP_RELEASES` is
+on, the desktop installers. [docs/PIPELINE.md](docs/PIPELINE.md) has the whole
+map: what runs when, what each job publishes, and why the security checks do not
+block a release.
 
 ## Project layout
 
