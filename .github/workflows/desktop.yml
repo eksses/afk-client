@@ -83,6 +83,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Same stamp as the release: Tauri reads its version off disk, so without
+      # this the installers keep saying whatever the files last committed said.
+      # On a push there is no tag; `set-version` then leaves the tree alone.
+      - name: Stamp the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/set-version.mjs "${TAG#v}"
+        env:
+          TAG: ${{ github.ref_name }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
