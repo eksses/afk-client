@@ -34,10 +34,6 @@ android {
       // kept for older devices. x86_64 is debug-only and stripped from release.
       abiFilters 'arm64-v8a', 'armeabi-v7a'
     }
-
-    // nodejs-mobile reads the engine straight out of the APK. Compressed
-    // entries would have to be extracted first, which is a slow first launch.
-    noCompress 'node', 'bin', 'json'
   }
 
   signingConfigs {
@@ -64,6 +60,13 @@ android {
       applicationIdSuffix '.debug'
       versionNameSuffix '-debug'
     }
+  }
+
+  androidResources {
+    // nodejs-mobile reads the engine straight out of the APK. Compressed entries
+    // would have to be inflated before Node can open them, which makes the first
+    // launch slower for no benefit.
+    noCompress 'node', 'bin'
   }
 
   packagingOptions {
