@@ -40,6 +40,32 @@ object Chrome {
     }
 
     /**
+     * Press feedback that is felt before it is seen.
+     *
+     * A tap target that only changes colour tells you it worked about a frame
+     * after the network answered. This shrinks it 4% for the length of a tap,
+     * which is the smallest movement the eye accepts as "I pressed that", and
+     * ticks once. No ripple bloom, no bounce.
+     */
+    fun press(view: View) {
+        if (!app.afkstudio.android.ui.Motion.enabled(view)) return
+        view.animate().cancel()
+        view.animate()
+            .scaleX(0.96f)
+            .scaleY(0.96f)
+            .setDuration(app.afkstudio.android.ui.Motion.QUICK / 2)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(app.afkstudio.android.ui.Motion.QUICK)
+                    .start()
+            }
+            .start()
+        tick(view.context)
+    }
+
+    /**
      * Short, quiet haptic: used when a state changes, never on scroll.
      *
      * Never throws. A missing VIBRATE permission, a phone with haptics disabled

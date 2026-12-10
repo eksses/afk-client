@@ -180,4 +180,10 @@
   <string name="display_name">Your name</string>
   <string name="signing_up">Creating your account</string>
   <string name="err_signup_fields">Fill in every field, and use a password of at least 8 characters.</string>
+  <!-- Swipe, and the one thing it means. -->
+  <string name="swipe_to_delete">Swipe a bot left to delete it</string>
+  <string name="deleted">Deleted %1$s</string>
+  <string name="undo">Undo</string>
+  <string name="deleted_note">The bot was removed. Its Minecraft account was not touched.</string>
+
 </resources>

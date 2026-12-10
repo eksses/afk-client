@@ -37,4 +37,7 @@
   <!-- A touch on a quiet surface. Dark enough to be felt, light enough to be
        mistaken for nothing. -->
   <color name="ripple">#14111827</color>
+  <!-- A snackbar surface: ink in light mode, a raised slate in dark, so text
+       drawn on it is always the inverse of the screen behind it. -->
+  <color name="ink_strong">#111827</color>
 </resources>

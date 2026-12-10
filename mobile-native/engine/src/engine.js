@@ -27,10 +27,21 @@ export const REFRESH_DAYS = 2;
 
 /** True when `stamp` is missing, unparseable, or older than `days`. */
 export function isOlderThan(stamp, days) {
+  return isOlderThanHours(stamp, days * 24);
+}
+
+/**
+ * The same test in hours.
+ *
+ * Hours rather than days because the interval is published: a week for the
+ * server list, two days for the config, and both are one number in the file
+ * rather than a constant in the build.
+ */
+export function isOlderThanHours(stamp, hours) {
   if (!stamp) return true;
   const then = Date.parse(stamp);
   if (Number.isNaN(then)) return true;
-  return Date.now() - then > days * 24 * 60 * 60 * 1000;
+  return Date.now() - then > hours * 60 * 60 * 1000;
 }
 
 /** Fallback if the phone is offline on first run. */
@@ -79,20 +90,128 @@ async function loadDefaults(dataDir, { force = false, onFetched = null } = {}) {
             })()
           : await readFile(source, 'utf8');
       const parsed = JSON.parse(raw);
-      if (source !== url) {
-        // Mark cached/bundled reads, so the app can tell the user "checked
-        // against GitHub a minute ago" honestly.
-        return { ...parsed, fetchedFromRepo: false };
+      let previous = null;
+      try {
+        previous = JSON.parse(await readFile(cached, 'utf8'));
+      } catch {
+        // No usable copy on disk: `previous` stays null and the defaults apply.
       }
-      // Keep the working copy for the next launch without a network.
-      await writeFile(cached, raw, 'utf8').catch(() => {});
-      await onFetched?.();
-      return { ...parsed, fetchedFromRepo: true };
+      const config = normaliseConfig(parsed, previous);
+      config.fetchedFromRepo = source === url;
+      if (source === url) {
+        // Keep the working copy for the next launch without a network, and for
+        // the field-by-field fallback above.
+        await writeFile(cached, JSON.stringify(parsed), 'utf8').catch(() => {});
+        await onFetched?.();
+      }
+      return config;
     } catch {
       // Try the next source; an unusable default is not worth an error screen.
     }
   }
   return null;
+}
+
+/**
+ * What the published config is allowed to carry, and what it means when the
+ * field is missing.
+ *
+ * The document in the repository is only ever *deltas*: every key here has a
+ * value that is correct for a build that has never seen the file, so a config
+ * that is empty, half-written, or fetched from a server having a bad day can
+ * never make the app behave worse than not having one. The Android app parses
+ * exactly the same shape; if this table grows, both sides grow together.
+ */
+const CONFIG_SHAPE = {
+  // Two addresses, both published, neither editable.
+  officialUrl: null,
+  serversUrl: null,
+  // The few words a person reads. Present so a renamed product does not need
+  // an APK, absent so a missing key is not a blank screen.
+  labels: {
+    appName: 'AFK Studio',
+    official: 'Official server',
+    phone: 'This phone',
+    self: 'Your server'
+  },
+  links: {},
+  limits: { maxBots: 8, maxSelfBots: 32 },
+  // What the app should do differently this week.
+  flags: { allowLocalBots: true, allowSignups: true, allowSelfHosting: true },
+  // Every refresh interval in hours, so "too often" / "not often enough" is a
+  // config change and not a release.
+  refreshHours: { config: 48, servers: 168 }
+};
+
+/** Fresh copy of the shape above, so callers can never mutate the default. */
+const emptyConfig = () => JSON.parse(JSON.stringify(CONFIG_SHAPE));
+
+/**
+ * Fold a published document into the defaults.
+ *
+ * Unknown keys are dropped rather than passed through: this object travels to
+ * the phone, and a typo in a JSON file should not become a key that some later
+ * version trusts. Known keys are taken field by field, with the type of the
+ * current file as the expectation — a `maxBots` of `"lots"` falls back to 8
+ * instead of reaching code that does arithmetic on it.
+ */
+export function normaliseConfig(raw, previous = null) {
+  const base = emptyConfig();
+  const incoming = raw && typeof raw === 'object' ? raw : {};
+
+  const url = (value) => {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim().replace(/\/+$/, '');
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  };
+  const number = (value, fallback, min, max) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : fallback;
+  const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+  const text = (value, fallback) =>
+    typeof value === 'string' && value.trim() ? value.trim().slice(0, 64) : fallback;
+
+  // `previous` is the copy on disk. A fetch that comes back missing the address
+  // (a bad merge, a truncated file) must not drop the address a working install
+  // is already using: that would strand every phone on the next launch.
+  const inherited = previous ?? {};
+
+  base.officialUrl = url(incoming.cloud?.url) ?? url(inherited.officialUrl) ?? null;
+  base.serversUrl = url(incoming.serversUrl) ?? url(inherited.serversUrl) ?? null;
+
+  const labels = incoming.labels && typeof incoming.labels === 'object' ? incoming.labels : {};
+  const oldLabels = inherited.labels ?? {};
+  for (const key of Object.keys(CONFIG_SHAPE.labels)) {
+    base.labels[key] = text(labels[key], text(oldLabels[key], CONFIG_SHAPE.labels[key]));
+  }
+
+  const links = incoming.links && typeof incoming.links === 'object' ? incoming.links : {};
+  for (const [key, value] of Object.entries(links)) {
+    const clean = url(value);
+    if (clean) base.links[key] = clean;
+  }
+  if (!Object.keys(base.links).length && inherited.links) base.links = { ...inherited.links };
+
+  const limits = incoming.limits && typeof incoming.limits === 'object' ? incoming.limits : {};
+  base.limits.maxBots = number(limits.maxBots, inherited.limits?.maxBots ?? 8, 1, 200);
+  base.limits.maxSelfBots = number(limits.maxSelfBots, inherited.limits?.maxSelfBots ?? 32, 1, 500);
+
+  // A flag that is on by default can only be turned off deliberately, and only
+  // when the repository says so in as many words. `false` as a *default* would
+  // mean a config fetch failure switched a feature off, which is the opposite
+  // of what a feature flag is for.
+  const flags = incoming.flags && typeof incoming.flags === 'object' ? incoming.flags : {};
+  base.flags.allowLocalBots = bool(flags.allowLocalBots, inherited.flags?.allowLocalBots ?? true);
+  base.flags.allowSignups = bool(flags.allowSignups, inherited.flags?.allowSignups ?? true);
+  base.flags.allowSelfHosting = bool(flags.allowSelfHosting, inherited.flags?.allowSelfHosting ?? true);
+
+  const refresh = incoming.refreshHours && typeof incoming.refreshHours === 'object' ? incoming.refreshHours : {};
+  base.refreshHours.config = number(refresh.config, inherited.refreshHours?.config ?? 48, 1, 24 * 30);
+  base.refreshHours.servers = number(refresh.servers, inherited.refreshHours?.servers ?? 168, 1, 24 * 30);
+
+  base.updated = text(incoming.updated, inherited.updated ?? null);
+  base.revision = number(incoming.revision, inherited.revision ?? 0, 0, 1e9);
+
+  return base;
 }
 
 export class Engine extends EventEmitter {
@@ -117,7 +236,12 @@ export class Engine extends EventEmitter {
     // published address on every launch: the repository changes rarely, and a
     // network round trip on the first frame is the one place it is felt. Read
     // the cached copy unless it is older than REFRESH_DAYS.
-    const stale = isOlderThan(this.store.data.defaultsCheckedAt, REFRESH_DAYS);
+    // The interval itself is published, so read the copy on disk first: the
+    // previous document says how long it wants to be trusted. A build that has
+    // never seen the file uses REFRESH_DAYS.
+    const onDisk = await this.readCachedConfig();
+    const hours = onDisk?.refreshHours?.config ?? REFRESH_DAYS * 24;
+    const stale = isOlderThanHours(this.store.data.defaultsCheckedAt, hours);
     this.defaults = await loadDefaults(this.dataDir, {
       force: stale,
       onFetched: () => this.store.markDefaultsChecked()
@@ -132,6 +256,33 @@ export class Engine extends EventEmitter {
       defaults: this.publicDefaults()
     });
     return this;
+  }
+
+  /** The config frozen on disk by the last successful read, or null. */
+  async readCachedConfig() {
+    try {
+      const raw = await readFile(path.join(this.dataDir, 'defaults.json'), 'utf8');
+      return normaliseConfig(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Everything the interface is allowed to know about the published config. */
+  config() {
+    return this.defaults ?? normaliseConfig({});
+  }
+
+  /** A feature flag, defaulting to on. The one place a screen asks. */
+  enabled(flag) {
+    const flags = this.config().flags ?? {};
+    return flags[flag] !== false;
+  }
+
+  /** The quota for a place bots can run. 0 or absent means no limit here. */
+  limitFor(server) {
+    const limits = this.config().limits ?? {};
+    return server === 'self' ? limits.maxSelfBots ?? 32 : limits.maxBots ?? 8;
   }
 
   async loadBundledServers() {
@@ -160,15 +311,22 @@ export class Engine extends EventEmitter {
    * never sent back to the interface.
    */
   publicDefaults() {
-    const defaults = this.defaults ?? {};
+    const config = this.config();
     return {
-      cloudUrl: defaults.cloud?.url ?? null,
-      cloudLabel: defaults.cloud?.label ?? null,
-      serversUrl: defaults.serversUrl ?? null,
-      links: defaults.links ?? {},
-      fetchedFromRepo: defaults.fetchedFromRepo === true,
-      updated: defaults.updated ?? null,
-      checkedAt: this.store.data.defaultsCheckedAt ?? null
+      // The fields older builds read, kept stable.
+      cloudUrl: config.officialUrl ?? null,
+      cloudLabel: config.labels?.official ?? null,
+      serversUrl: config.serversUrl ?? null,
+      links: config.links ?? {},
+      fetchedFromRepo: config.fetchedFromRepo === true,
+      updated: config.updated ?? null,
+      checkedAt: this.store.data.defaultsCheckedAt ?? null,
+      // The rest of the published document.
+      labels: config.labels ?? {},
+      limits: config.limits ?? {},
+      flags: config.flags ?? {},
+      refreshHours: config.refreshHours ?? {},
+      revision: config.revision ?? 0
     };
   }
 
@@ -180,7 +338,7 @@ export class Engine extends EventEmitter {
    * Somebody who wants their own server adds it as a second server, below.
    */
   officialUrl() {
-    return this.defaults?.cloud?.url ?? null;
+    return this.defaults?.officialUrl ?? null;
   }
 
   /**
@@ -669,10 +827,12 @@ export class Engine extends EventEmitter {
 
   /** Pull the list from the repository; keep the old list if this fails. */
   async refreshServers() {
+    // One place decides how stale the list may be; see config.refreshHours.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
-      const response = await fetch(SERVERS_URL, {
+      const listUrl = this.config().serversUrl ?? SERVERS_URL;
+      const response = await fetch(listUrl, {
         signal: controller.signal,
         headers: { accept: 'application/json', 'user-agent': 'afk-studio-android' }
       });

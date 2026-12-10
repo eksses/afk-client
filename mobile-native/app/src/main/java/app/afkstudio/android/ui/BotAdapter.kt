@@ -26,7 +26,9 @@ import app.afkstudio.android.databinding.ItemBotBinding
  */
 class BotAdapter(
     private val onToggle: (Bot) -> Unit,
-    private val onOpen: (Bot) -> Unit
+    private val onOpen: (Bot) -> Unit,
+    /** Swiped left. The caller removes and offers an undo. */
+    private val onDelete: (Bot) -> Unit
 ) : ListAdapter<Bot, BotAdapter.Row>(Diff) {
 
     init {
@@ -37,14 +39,36 @@ class BotAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Row {
         val binding = ItemBotBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return Row(binding)
+        // The row sits inside a swipe container, so a card can be pulled aside
+        // without the list item itself changing size.
+        val context = parent.context
+        val swipe = SwipeRow(context)
+        swipe.layoutParams = RecyclerView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        swipe.clipChildren = true
+        swipe.addView(
+            binding.root,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        return Row(binding, swipe)
     }
 
     override fun onBindViewHolder(holder: Row, position: Int) = holder.bind(getItem(position))
 
-    inner class Row(private val binding: ItemBotBinding) : RecyclerView.ViewHolder(binding.root) {
+    inner class Row(
+        private val binding: ItemBotBinding,
+        private val swipe: SwipeRow
+    ) : RecyclerView.ViewHolder(swipe) {
 
         fun bind(bot: Bot) {
+            // A recycled row must never arrive half-swiped.
+            swipe.reset()
+            swipe.setListener { onDelete(bot) }
             val context = binding.root.context
             val tone = Tone.of(bot.status)
 

@@ -1,17 +1,61 @@
 {
-  "$comment": "Defaults the Android app reads at runtime. Edit and merge to change where the app points without shipping a new APK. The app keeps the last copy it fetched, and falls back to the copy baked into the app if GitHub is unreachable.",
+  "$comment": [
+    "The published configuration. Every app in this repository reads this one file at runtime:",
+    "the Android app, the desktop app, and the self-hosted server bundle. Nothing here is",
+    "compiled into a build, so a change merged to main reaches installs without a release.",
+    "",
+    "Rules this file follows, and the readers enforce:",
+    "  1. Every key is optional. A missing key means the app's own default, so a half-written",
+    "     file can never make an install behave worse than no file at all.",
+    "  2. Unknown keys are ignored. Adding a key for a future build is safe.",
+    "  3. The official address is read-only in every app. There is no control anywhere that",
+    "     writes it back, so a typo cannot strand a phone.",
+    "  4. A fetch that comes back missing a key does not clear the value the phone already",
+    "     has. A bad merge costs one refresh cycle, not every install.",
+    "",
+    "The app re-reads this file when its copy is older than refreshHours.config.",
+    "Android mirrors this file at mobile-native/engine/assets/defaults.json, which is the",
+    "copy a phone uses when it has never had a network."
+  ],
+
+  "revision": 2,
   "updated": "2026-12-10",
+
   "cloud": {
     "url": "https://afk-studio.vercel.app",
     "label": "AFK Studio cloud"
   },
+
   "serversUrl": "https://raw.githubusercontent.com/eksses/afk-client/main/servers.json",
+
+  "labels": {
+    "appName": "AFK Studio",
+    "official": "Official server",
+    "phone": "This phone",
+    "self": "Your server"
+  },
+
   "links": {
     "guide": "https://github.com/eksses/afk-client#readme",
-    "selfHost": "https://github.com/eksses/afk-client#self-hosting"
+    "phoneGuide": "https://github.com/eksses/afk-client/blob/main/docs/PHONE-GUIDE.md",
+    "selfHost": "https://github.com/eksses/afk-client/blob/main/docs/SELF-HOSTING.md",
+    "artifacts": "https://github.com/eksses/afk-client/blob/main/docs/ARTIFACTS.md",
+    "releases": "https://github.com/eksses/afk-client/releases/latest"
   },
+
   "limits": {
-    "localBots": 0,
-    "localBotsNote": "0 means as many as the phone can hold."
+    "maxBots": 8,
+    "maxSelfBots": 32
+  },
+
+  "flags": {
+    "allowLocalBots": true,
+    "allowSignups": true,
+    "allowSelfHosting": true
+  },
+
+  "refreshHours": {
+    "config": 48,
+    "servers": 168
   }
 }

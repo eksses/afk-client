@@ -452,3 +452,60 @@ test('servers: switching is refused until a self-hosted address exists', async (
   await assert.rejects(() => engine.useServer('nonsense'), /Unknown server/);
   await cleanup();
 });
+
+import { normaliseConfig, isOlderThanHours } from '../src/engine.js';
+
+test('a published config with nothing in it still yields a usable app', () => {
+  const config = normaliseConfig(null);
+  // The official address is the one thing that cannot be invented: the screens
+  // show "no address published" rather than pointing somewhere random.
+  assert.equal(config.officialUrl, null);
+  assert.equal(config.labels.appName, 'AFK Studio');
+  assert.equal(config.limits.maxBots, 8);
+  assert.equal(config.flags.allowLocalBots, true);
+  assert.equal(config.refreshHours.config, 48);
+});
+
+test('a config can only do sane things to the numbers', () => {
+  const config = normaliseConfig({
+    cloud: { url: 'https://example.test/' },
+    limits: { maxBots: 9999, maxSelfBots: 'lots' },
+    refreshHours: { config: 0, servers: -5 }
+  });
+  // Trailing slash gone, scheme kept.
+  assert.equal(config.officialUrl, 'https://example.test');
+  // Clamped, not obeyed; and a string is not a number.
+  assert.equal(config.limits.maxBots, 200);
+  assert.equal(config.limits.maxSelfBots, 32);
+  assert.equal(config.refreshHours.config, 1);
+  assert.equal(config.refreshHours.servers, 1);
+});
+
+test('a truncated fetch does not clear the address already on the phone', () => {
+  const previous = normaliseConfig({
+    cloud: { url: 'https://pointer.example' },
+    labels: { official: 'Mine' }
+  });
+  // A merge gone wrong: the address is missing, the rest is fine.
+  const next = normaliseConfig({ labels: { appName: 'AFK Studio' } }, previous);
+  assert.equal(next.officialUrl, 'https://pointer.example');
+  assert.equal(next.labels.official, 'Mine');
+  assert.equal(next.labels.appName, 'AFK Studio');
+});
+
+test('a config cannot inject a key the app does not know', () => {
+  const config = normaliseConfig({ evil: { run: 'rm -rf' }, cloud: { url: 'javascript:alert(1)' } });
+  assert.equal('evil' in config, false);
+  // A non-http scheme is refused rather than handed to a request.
+  assert.equal(config.officialUrl, null);
+});
+
+test('the refresh interval is read in hours, from the published file', () => {
+  const now = Date.now();
+  const hours = (n) => new Date(now - n * 3600_000).toISOString();
+  assert.equal(isOlderThanHours(hours(47), 48), false);
+  assert.equal(isOlderThanHours(hours(49), 48), true);
+  // A week for the server list.
+  assert.equal(isOlderThanHours(hours(160), 168), false);
+  assert.equal(isOlderThanHours(null, 48), true);
+});

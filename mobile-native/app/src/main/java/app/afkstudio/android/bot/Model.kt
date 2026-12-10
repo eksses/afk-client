@@ -73,7 +73,14 @@ data class LogLine(val text: String, val at: String)
 
 data class ChatLine(val username: String, val message: String)
 
-/** The address published in the repository, plus the links the app shows. */
+/**
+ * The published configuration, as the app reads it.
+ *
+ * Mirrors `defaults.json` in the repository root, and mirrors the engine's
+ * `CONFIG_SHAPE`: every field has a default that is correct for a build which
+ * has never seen the file, so a phone that has never been online is not a
+ * degraded phone.
+ */
 data class Defaults(
     val cloudUrl: String? = null,
     val cloudLabel: String? = null,
@@ -82,8 +89,28 @@ data class Defaults(
     /** ISO timestamp of the last successful read from the repository. */
     val checkedAt: String? = null,
     /** The `updated` line inside defaults.json, for support conversations. */
-    val updated: String? = null
+    val updated: String? = null,
+    /** What things are called. Renaming without a release. */
+    val labels: Map<String, String> = emptyMap(),
+    val limits: Limits = Limits(),
+    val flags: Flags = Flags(),
+    val refreshHours: RefreshHours = RefreshHours()
+) {
+    /** A label, with the string in the APK as the fallback. */
+    fun label(key: String): String? = labels[key]?.takeIf { it.isNotBlank() }
+}
+
+data class Limits(val maxBots: Int = 8, val maxSelfBots: Int = 32) {
+    fun forServer(server: String) = if (server == "self") maxSelfBots else maxBots
+}
+
+data class Flags(
+    val allowLocalBots: Boolean = true,
+    val allowSignups: Boolean = true,
+    val allowSelfHosting: Boolean = true
 )
+
+data class RefreshHours(val config: Int = 48, val servers: Int = 168)
 
 /**
  * The cloud half, which is really two servers.
@@ -199,13 +226,41 @@ object Json {
                 if (value.isNotEmpty()) links[key] = value
             }
         }
+        fun strings(key: String): Map<String, String> {
+            val block = json.optJSONObject(key) ?: return emptyMap()
+            val out = mutableMapOf<String, String>()
+            for (name in block.keys()) {
+                val value = block.optString(name)
+                if (value.isNotEmpty()) out[name] = value
+            }
+            return out
+        }
+
+        val limits = json.optJSONObject("limits")
+        val flags = json.optJSONObject("flags")
+        val refresh = json.optJSONObject("refreshHours")
+
         return Defaults(
             cloudUrl = cloud?.optString("url")?.takeIf { it.isNotEmpty() },
             cloudLabel = cloud?.optString("label")?.takeIf { it.isNotEmpty() },
             links = links,
             fetchedFromRepo = json.optBoolean("fetchedFromRepo"),
             checkedAt = json.optString("checkedAt").takeIf { it.isNotEmpty() && it != "null" },
-            updated = json.optString("updated").takeIf { it.isNotEmpty() && it != "null" }
+            updated = json.optString("updated").takeIf { it.isNotEmpty() && it != "null" },
+            labels = strings("labels"),
+            limits = Limits(
+                maxBots = limits?.optInt("maxBots", 8) ?: 8,
+                maxSelfBots = limits?.optInt("maxSelfBots", 32) ?: 32
+            ),
+            flags = Flags(
+                allowLocalBots = flags?.optBoolean("allowLocalBots", true) ?: true,
+                allowSignups = flags?.optBoolean("allowSignups", true) ?: true,
+                allowSelfHosting = flags?.optBoolean("allowSelfHosting", true) ?: true
+            ),
+            refreshHours = RefreshHours(
+                config = refresh?.optInt("config", 48) ?: 48,
+                servers = refresh?.optInt("servers", 168) ?: 168
+            )
         )
     }
 
@@ -225,4 +280,28 @@ object Json {
             selfEmail = text("selfEmail")
         )
     }
+}
+
+/**
+ * A bot put back into the shape the engine accepts.
+ *
+ * Used by undo: the row is gone from the list, but everything needed to recreate
+ * it is in memory, so an accidental swipe costs one tap rather than retyping an
+ * address. The password is deliberately absent — it was never sent to the
+ * interface in the first place, and a re-created bot that needs a password says
+ * so on the card.
+ */
+fun Bot.toJson(): JSONObject = JSONObject().apply {
+    put("name", name)
+    put("username", username)
+    put("address", address)
+    put("preset", preset)
+}
+
+/** The same object as a Bundle, for the cloud command that takes one. */
+fun Bot.toBundle(): android.os.Bundle = android.os.Bundle().apply {
+    putString("name", name)
+    putString("username", username)
+    putString("address", address)
+    putString("preset", preset)
 }

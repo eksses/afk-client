@@ -10,14 +10,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import app.afkstudio.android.bot.Bot
 import app.afkstudio.android.bot.BotStore
 import app.afkstudio.android.bot.Bots
 import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.bot.Status
+import app.afkstudio.android.bot.toBundle
+import app.afkstudio.android.bot.toJson
 import app.afkstudio.android.bot.Where
 import app.afkstudio.android.databinding.ActivityMainBinding
 import app.afkstudio.android.ui.BotAdapter
 import app.afkstudio.android.ui.Chrome
+import app.afkstudio.android.ui.Motion
+import app.afkstudio.android.ui.Snack
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +50,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: BotAdapter
     private var where: Where = Where.PHONE
 
+    /** Which segments have already played their entrance this session. */
+    private val shownFor = mutableSetOf<Where>()
+
+    /** The last colour the summary dot had, so a change can be animated once. */
+    private var lastTone = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -69,7 +80,8 @@ class MainActivity : AppCompatActivity() {
                     if (bot.isRunning) EngineLink.stop(bot.id) else EngineLink.start(bot.id)
                 }
             },
-            onOpen = { bot -> DetailActivity.open(this, bot.id, bot.where) }
+            onOpen = { bot -> DetailActivity.open(this, bot.id, bot.where) },
+            onDelete = { bot -> delete(bot) }
         )
 
         // The list is the whole scroll surface; the header above it is fixed.
@@ -80,15 +92,18 @@ class MainActivity : AppCompatActivity() {
         binding.botList.itemAnimator = null
         binding.botList.setHasFixedSize(true)
 
-        binding.tabPhone.setOnClickListener { setWhere(Where.PHONE) }
-        binding.tabCloud.setOnClickListener { setWhere(Where.CLOUD) }
-        binding.tabSelf.setOnClickListener { setWhere(Where.SELF) }
+        binding.tabPhone.setOnClickListener { if (where != Where.PHONE) { Chrome.tick(this); setWhere(Where.PHONE) } }
+        binding.tabCloud.setOnClickListener { if (where != Where.CLOUD) { Chrome.tick(this); setWhere(Where.CLOUD) } }
+        binding.tabSelf.setOnClickListener { if (where != Where.SELF) { Chrome.tick(this); setWhere(Where.SELF) } }
 
-        binding.addButton.setOnClickListener {
-            Chrome.tick(this)
+        binding.addButton.setOnClickListener { view ->
+            Chrome.press(view)
             AddBotActivity.open(this, where)
         }
-        binding.emptyAction.setOnClickListener { openAddOrServers() }
+        binding.emptyAction.setOnClickListener { view ->
+            Chrome.press(view)
+            openAddOrServers()
+        }
         binding.startAll.setOnClickListener { EngineLink.startAll() }
         binding.stopAll.setOnClickListener { EngineLink.stopAll() }
         binding.notice.setOnClickListener { store.dismissNotice() }
@@ -124,8 +139,19 @@ class MainActivity : AppCompatActivity() {
             Triple(next == Where.SELF, binding.tabSelf, R.string.seg_mine)
         )
         for ((selected, view, _) in segments) {
-            view.background = getDrawable(if (selected) R.drawable.bg_surface else R.drawable.bg_button_quiet)
-            view.setTextColor(ContextCompat.getColor(this, if (selected) R.color.ink else R.color.muted))
+            // A cross-fade rather than an instant swap: the eye reads "this
+            // moved" instead of "this is a different screen", which is the
+            // truth — it is the same list, filtered.
+            view.animate().cancel()
+            view.animate().alpha(0.72f).setDuration(Motion.QUICK / 2).withEndAction {
+                view.background = getDrawable(
+                    if (selected) R.drawable.bg_surface else R.drawable.bg_button_quiet
+                )
+                view.setTextColor(
+                    ContextCompat.getColor(this, if (selected) R.color.ink else R.color.muted)
+                )
+                view.animate().alpha(1f).setDuration(Motion.QUICK / 2).start()
+            }.start()
         }
 
         // Switching to a cloud segment also switches which server the engine is
@@ -144,6 +170,42 @@ class MainActivity : AppCompatActivity() {
             }
         }
         render(store.state.value)
+    }
+
+    /**
+     * Swipe left: remove, then say so, and offer the way back.
+     *
+     * A delete with no undo is the same as a delete with a confirmation dialog,
+     * except one of them makes you read a dialog every time you already meant it.
+     * This asks after, once, with the name in it — and the undo re-creates the
+     * bot from what is still in memory, so nothing is lost by swiping by mistake.
+     *
+     * The row leaves before the engine hears about it. Waiting for a round trip
+     * to decide whether to animate is how a list ends up feeling laggy on the
+     * one gesture people repeat.
+     */
+    private fun delete(bot: Bot) {
+        Chrome.tick(this)
+        if (bot.where.isCloud) EngineLink.cloudRemove(bot.id) else EngineLink.remove(bot.id)
+        motionSettle()
+        Snack.show(
+            binding.root,
+            getString(R.string.deleted, bot.name),
+            getString(R.string.undo)
+        ) {
+            if (bot.where.isCloud) {
+                // Creating it again is the honest undo on a server that owns the
+                // record: the same name, address and preset.
+                EngineLink.cloudAdd(bot.toBundle())
+            } else {
+                EngineLink.add(bot.toJson())
+            }
+        }
+    }
+
+    /** Re-run the entrance on the rows still standing, so the list keeps its rhythm. */
+    private fun motionSettle() {
+        if (::adapter.isInitialized) Motion.enterList(binding.botList)
     }
 
     private fun openAddOrServers() {
@@ -191,10 +253,20 @@ class MainActivity : AppCompatActivity() {
         }
         binding.headlineDot.backgroundTintList =
             ContextCompat.getColorStateList(this, tone)
+        // The dot is the only thing that moves when a bot comes up, so the
+        // change is noticed without a toast, a sound or a banner.
+        if (tone == R.color.live && lastTone != R.color.live) Motion.pulse(binding.headlineDot)
+        lastTone = tone
 
         binding.notice.visibility = if (ui.notice != null) View.VISIBLE else View.GONE
         ui.notice?.let { binding.notice.text = it }
 
+        // Animate in once per segment change, not on every status update: rows
+        // that fade on a heart-rate tick are rows that look nervous.
+        if (bots.isNotEmpty() && !shownFor.contains(where)) {
+            shownFor += where
+            binding.botList.post { Motion.enterList(binding.botList) }
+        }
         adapter.submitList(bots)
 
         val empty = ui.ready && bots.isEmpty()
