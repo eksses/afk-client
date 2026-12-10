@@ -280,6 +280,16 @@ jobs:
       - name: Install Node dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
 
+      # Same tag as the APK, so both apps report one version.
+      - name: Stamp the version
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [ -z "$TAG" ] || [ "${TAG#v}" = "$TAG" ]; then
+            echo "Not a version tag; leaving the manifests alone."
+          else
+            node scripts/set-version.mjs "${TAG#v}"
+          fi
+
       - name: Generate app icons
         run: node desktop/make-icons.mjs
 
