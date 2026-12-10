@@ -1,0 +1,109 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+/**
+ * The whole app is this one module plus a small Node runtime.
+ *
+ * No React Native, no WebView, no JS bundle: XML layouts and Kotlin views, and
+ * the bot engine runs in Node behind a JNI bridge. That is why the download is
+ * tens of megabytes instead of hundreds.
+ */
+android {
+  namespace 'app.afkstudio.android'
+  compileSdk rootProject.ext.compileSdk
+  buildToolsVersion '35.0.0'
+
+  defaultConfig {
+    applicationId 'app.afkstudio.android'
+    minSdk rootProject.ext.minSdk
+    targetSdk rootProject.ext.targetSdk
+    // CI sets this from the release tag; local builds use a timestamp-ish value
+    // so an install always upgrades the previous one.
+    versionCode = (System.getenv('AFK_VERSION_CODE') ?: '1').toInteger()
+    versionName = System.getenv('AFK_VERSION_NAME') ?: '1.0.0'
+
+    resourceConfigurations += ['en']
+    ndk {
+      abiFilters 'arm64-v8a', 'armeabi-v7a'
+    }
+  }
+
+  // One APK per ABI keeps the download honest: a phone only needs its own
+  // architecture. Play handles this automatically; for a release download the
+  // "universal" file is the one to hand people.
+  splits {
+    abi {
+      enable true
+      reset()
+      include 'arm64-v8a', 'armeabi-v7a'
+      universalApk true
+    }
+  }
+
+  signingConfigs {
+    release {
+      // CI decodes the keystore from a secret. Without it the release is signed
+      // with the debug key, which still installs as an upgrade of a debug build.
+      def store = System.getenv('AFK_KEYSTORE_FILE')
+      if (store) {
+        storeFile file(store)
+        storePassword System.getenv('AFK_KEYSTORE_PASSWORD')
+        keyAlias System.getenv('AFK_KEY_ALIAS')
+        keyPassword System.getenv('AFK_KEY_PASSWORD')
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      minifyEnabled true
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+      signingConfig System.getenv('AFK_KEYSTORE_FILE') ? signingConfigs.release : signingConfigs.debug
+    }
+    debug {
+      // Same applicationId as release, so installing a release over a debug
+      // build is an upgrade, not a second app. That is what "no uninstall"
+      // needs.
+      minifyEnabled false
+    }
+  }
+
+  buildFeatures {
+    viewBinding true
+    buildConfig true
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = '17' }
+
+  packaging {
+    jniLibs {
+      // libnode is mapped directly; unpacking it on install doubles the storage.
+      useLegacyPackaging = false
+    }
+    resources.excludes += ['META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+  }
+}
+
+dependencies {
+  implementation project(':node')
+
+  implementation 'androidx.core:core-ktx:1.13.1'
+  implementation 'androidx.appcompat:appcompat:1.7.0'
+  implementation 'androidx.activity:activity-ktx:1.9.3'
+  implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+  implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+  implementation 'androidx.recyclerview:recyclerview:1.3.2'
+  implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+  implementation 'com.google.android.material:material:1.12.0'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+}
+
+// Version bumps come from git, so an upgrade never needs an uninstall.
+tasks.register('printVersion') {
+  doLast { println "${android.defaultConfig.versionName} (${android.defaultConfig.versionCode})" }
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dark mode is a translation of the same roles, not an inversion: the canvas is
+  a warm near-black, surfaces sit slightly above it, and the accent is lifted so
+  it keeps its contrast on a dark background.
+-->
+<resources>
+  <color name="canvas">#0F1115</color>
+  <color name="surface">#171A20</color>
+  <color name="surface_sunken">#12151A</color>
+  <color name="line">#262B33</color>
+  <color name="line_strong">#333A44</color>
+
+  <color name="ink">#F2F4F7</color>
+  <color name="ink_soft">#C3C9D2</color>
+  <color name="muted">#8B94A3</color>
+  <color name="on_brand">#FFFFFF</color>
+
+  <color name="brand">#5B8DEF</color>
+  <color name="brand_pressed">#7AA5F5</color>
+  <color name="brand_wash">#1B2433</color>
+
+  <color name="live">#34D399</color>
+  <color name="live_ink">#6EE7B7</color>
+  <color name="live_wash">#12241E</color>
+
+  <color name="wait">#FBBF24</color>
+  <color name="wait_wash">#2A2113</color>
+
+  <color name="stop">#FB7185</color>
+  <color name="stop_wash">#2C151D</color>
+
+  <color name="scrim">#B3000000</color>
+</resources>

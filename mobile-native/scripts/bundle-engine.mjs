@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Packs the bot engine into the APK's assets.
+ * Packs the bot engine into the app's assets.
  *
  * Three things make a naive copy unusable on a phone:
  *
@@ -26,7 +26,7 @@ const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const engineDir = path.join(root, 'engine');
-const target = path.join(root, 'android', 'app', 'src', 'main', 'assets', 'nodejs-project');
+const target = path.join(root, 'app', 'src', 'main', 'assets', 'nodejs-project');
 
 const say = (line) => console.log(`  ${line}`);
 
@@ -206,7 +206,7 @@ async function main() {
   const total = await sizeOf(target);
   console.log('');
   console.log(`  node_modules ${mb(before)} → ${mb(after)} (${files} files removed)`);
-  console.log(`  assets/nodejs-project ${mb(total)}`);
+  console.log(`  app/src/main/assets/nodejs-project ${mb(total)}`);
   // The APK lands around this size plus ~25 MB of native libraries for two
   // ABIs. A sudden jump means a prune rule stopped matching.
   if (total > 90 * 1024 * 1024) {

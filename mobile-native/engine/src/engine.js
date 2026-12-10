@@ -38,10 +38,12 @@ const BUNDLED_DEFAULTS = path.join(here, '..', 'assets', 'defaults.json');
  * a flight or a bad signal does not break onboarding, and finally falling back
  * to the copy shipped inside the APK.
  */
-async function loadDefaults(dataDir) {
+async function loadDefaults(dataDir, { force = false } = {}) {
   const cached = path.join(dataDir, 'defaults.json');
   const url = defaultsUrl();
-  for (const source of [url, cached, BUNDLED_DEFAULTS]) {
+  // `force` skips the cache so a freshly published address is picked up at once.
+  const sources = force ? [url, BUNDLED_DEFAULTS] : [url, cached, BUNDLED_DEFAULTS];
+  for (const source of sources) {
     try {
       const raw =
         source === url
@@ -189,6 +191,13 @@ export class Engine extends EventEmitter {
   }
 
   emitEvent(payload) {
+    // A bot that has been reconnecting for a week can produce more log lines
+    // than a phone can hold. Nothing in the app needs the last ten thousand, and
+    // dropping them here is cheaper than dropping them in every screen.
+    if (payload.type === 'log' || payload.type === 'chat') {
+      this.emitted = (this.emitted ?? 0) + 1;
+      if (this.emitted % 2000 === 0 && global.gc) global.gc();
+    }
     this.emit('event', payload);
   }
 
@@ -279,6 +288,13 @@ export class Engine extends EventEmitter {
             servers: this.store.getServers(),
             checkedAt: this.store.data.serversCheckedAt
           });
+
+        case 'refreshDefaults': {
+          // Pull the published addresses again without a restart; the app's
+          // "check for a new address" button.
+          this.defaults = await loadDefaults(this.dataDir, { force: true });
+          return this.emitEvent({ type: 'defaults', defaults: this.publicDefaults() });
+        }
 
         case 'refreshServers': {
           const list = await this.refreshServers();

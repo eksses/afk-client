@@ -1,0 +1,50 @@
+package app.afkstudio.android.ui
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.view.View
+import android.view.WindowInsetsController
+import android.os.Build
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+
+/**
+ * The small amount of chrome every screen shares.
+ *
+ * Insets are applied by hand rather than with `fitsSystemWindows`, so the list
+ * scrolls under the status bar while its content stays clear of it.
+ */
+object Chrome {
+
+    fun edgeToEdge(activity: Activity, root: View) {
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        activity.window.statusBarColor = Color.TRANSPARENT
+        activity.window.navigationBarColor = Color.TRANSPARENT
+
+        val isNight = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val controller = WindowCompat.getInsetsController(activity.window, root)
+        controller.isAppearanceLightStatusBars = !isNight
+        controller.isAppearanceLightNavigationBars = !isNight
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.updatePadding(top = bars.top, bottom = bars.bottom, left = bars.left, right = bars.right)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    /** Short, quiet haptic: used when a state changes, never on scroll. */
+    fun tick(context: Context) {
+        val vibrator = context.getSystemService(android.os.Vibrator::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            vibrator?.vibrate(android.os.VibrationEffect.createPredefined(
+                android.os.VibrationEffect.EFFECT_TICK
+            ))
+        }
+    }
+}

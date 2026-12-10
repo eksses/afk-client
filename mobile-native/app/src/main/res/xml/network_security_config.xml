@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Minecraft servers are raw TCP, so this only governs the two HTTPS channels:
+  the address list published on GitHub and, optionally, a self-hosted panel.
+  Cleartext is refused; a local server can still be reached over `adb reverse`.
+-->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings, grouped by the three questions people actually have: is it allowed
+  to stay awake, where does the cloud address come from, and what is stored here.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/canvas"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/space_2">
+
+    <ImageButton
+      android:id="@+id/back"
+      android:layout_width="@dimen/touch"
+      android:layout_height="@dimen/touch"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="@string/back"
+      android:src="@drawable/ic_back" />
+
+    <TextView
+      style="@style/Text.Title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/space_2"
+      android:layout_weight="1"
+      android:text="@string/settings" />
+  </LinearLayout>
+
+  <androidx.core.widget.NestedScrollView
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingHorizontal="@dimen/space_5"
+      android:paddingBottom="@dimen/space_8">
+
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/background" />
+
+      <!-- Battery -->
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="@dimen/card_padding">
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+
+          <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_battery"
+            android:contentDescription="@null" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/stay_awake" />
+
+            <TextView
+              android:id="@+id/batteryLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="1dp"
+              android:lineSpacingExtra="2sp" />
+          </LinearLayout>
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/batteryButton"
+            style="@style/Widget.AFK.Button.Quiet"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch"
+            android:text="@string/allow" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="@dimen/space_3"
+          android:background="@color/line" />
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+
+          <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_bell"
+            android:contentDescription="@null" />
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/notifications" />
+
+            <TextView
+              android:id="@+id/notificationLine"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:lineSpacingExtra="2sp" />
+          </LinearLayout>
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/notificationButton"
+            style="@style/Widget.AFK.Button.Quiet"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch"
+            android:text="@string/allow" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="@dimen/space_3"
+          android:background="@color/line" />
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/start_after_restart" />
+
+            <TextView
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/start_after_restart_line" />
+          </LinearLayout>
+
+          <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/startOnBoot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5"
+        android:text="@string/cloud_server" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="@dimen/card_padding">
+
+        <TextView
+          android:id="@+id/cloudIntro"
+          style="@style/Text.Body"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content" />
+
+        <com.google.android.material.textfield.TextInputLayout
+          style="@style/Widget.AFK.Field"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_3"
+          android:hint="@string/address">
+
+          <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/cloudUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:imeOptions="actionNext"
+            android:inputType="textUri"
+            android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+          android:id="@+id/cloudSource"
+          style="@style/Text.Caption"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="6dp" />
+
+        <LinearLayout
+          android:id="@+id/signedOut"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+          <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AFK.Field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:hint="@string/email">
+
+            <com.google.android.material.textfield.TextInputEditText
+              android:id="@+id/email"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:imeOptions="actionNext"
+              android:inputType="textEmailAddress"
+              android:maxLines="1" />
+          </com.google.android.material.textfield.TextInputLayout>
+
+          <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AFK.Field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:hint="@string/password"
+            app:endIconMode="password_toggle">
+
+            <com.google.android.material.textfield.TextInputEditText
+              android:id="@+id/password"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:imeOptions="actionDone"
+              android:inputType="textPassword"
+              android:maxLines="1" />
+          </com.google.android.material.textfield.TextInputLayout>
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/signIn"
+            style="@style/Widget.AFK.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/touch"
+            android:layout_marginTop="@dimen/space_4"
+            android:text="@string/sign_in" />
+        </LinearLayout>
+
+        <LinearLayout
+          android:id="@+id/signedIn"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="@dimen/space_3"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:visibility="gone">
+
+          <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+              style="@style/Text.Title"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:text="@string/signed_in" />
+
+            <TextView
+              android:id="@+id/signedInAs"
+              style="@style/Text.Caption"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content" />
+          </LinearLayout>
+
+          <com.google.android.material.button.MaterialButton
+            android:id="@+id/signOut"
+            style="@style/Widget.AFK.Button.Quiet"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch"
+            android:text="@string/sign_out"
+            android:textColor="@color/stop" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <TextView
+        style="@style/Text.Section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5"
+        android:text="@string/your_data" />
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="@dimen/card_padding">
+
+        <TextView
+          style="@style/Text.Title"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/stays_on_phone" />
+
+        <TextView
+          style="@style/Text.Body"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp"
+          android:text="@string/stays_on_phone_line" />
+
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/selfHost"
+          style="@style/Widget.AFK.Button.Quiet"
+          android:layout_width="wrap_content"
+          android:layout_height="@dimen/touch"
+          android:layout_marginTop="@dimen/space_3"
+          android:text="@string/run_your_own" />
+      </LinearLayout>
+
+      <TextView
+        android:id="@+id/version"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_6"
+        android:gravity="center" />
+    </LinearLayout>
+  </androidx.core.widget.NestedScrollView>
+</LinearLayout>

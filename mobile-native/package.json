@@ -2,34 +2,14 @@
   "name": "afk-studio-android",
   "version": "1.0.0",
   "private": true,
-  "description": "Native Android app that hosts Minecraft bots on the phone itself",
+  "description": "Native Android app (Kotlin + XML) that hosts Minecraft bots on the phone itself",
   "scripts": {
-    "start": "react-native start",
-    "android": "react-native run-android",
-    "build:apk": "npm run bundle:android && cd android && ./gradlew assembleRelease",
-    "build:debug": "npm run bundle:android && cd android && ./gradlew assembleDebug",
-    "bundle:engine": "node scripts/bundle-engine.mjs",
-    "postinstall": "node scripts/patch-nodejs-mobile.mjs",
-    "typecheck": "tsc --noEmit",
-    "test:engine": "npm --prefix engine test",
-    "bundle:android": "npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res"
-  },
-  "dependencies": {
-    "nodejs-mobile-react-native": "^18.20.4",
-    "@babel/runtime": "^7.26.0",
-    "react": "18.3.1",
-    "react-native": "0.76.5"
-  },
-  "devDependencies": {
-    "@babel/core": "^7.26.0",
-    "@babel/preset-env": "^7.26.0",
-    "@react-native-community/cli": "15.0.1",
-    "@react-native-community/cli-platform-android": "15.0.1",
-    "@react-native/babel-preset": "0.76.5",
-    "@react-native/metro-config": "0.76.5",
-    "@react-native/typescript-config": "0.76.5",
-    "@types/react": "^18.3.12",
-    "typescript": "^5.7.3"
+    "node:fetch": "node scripts/fetch-node.mjs",
+    "engine:pack": "node scripts/bundle-engine.mjs",
+    "prepare:all": "npm run node:fetch && npm run engine:pack",
+    "build": "npm run prepare:all && ./gradlew assembleRelease",
+    "build:debug": "npm run prepare:all && ./gradlew assembleDebug",
+    "typecheck": "cd engine && npm test"
   },
   "engines": {
     "node": ">=20.6.0"

@@ -10,9 +10,9 @@ name: Desktop installers
 # Two things are slow and cached: the Rust build and the Node sidecar bundle.
 # A first run takes roughly 15 minutes per platform; later runs are about 5.
 
+# Releases are published by release.yml, which builds desktop and Android from
+# the same commit. This workflow stays for a desktop-only rebuild.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       publish:
