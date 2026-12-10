@@ -15,8 +15,8 @@ name: Release
 # TEMPORARY: the Tauri desktop matrix (Linux/Windows/macOS installers) is turned
 # off. Three Rust builds plus a per-platform pkg sidecar added ~20 minutes to
 # every tag and were the only thing that ever failed. The desktop source is
-# untouched and `desktop.yml` still exists; flip DESKTOP_RELEASES back to true
-# when the packaging is settled. Mobile + web ship from here in the meantime.
+# untouched and `desktop.yml` still exists; set the repository variable
+# DESKTOP_RELEASES=true to bring it back. Mobile + web ship from here meanwhile.
 
 on:
   push:
@@ -43,9 +43,11 @@ permissions:
 env:
   NODE_VERSION: '22'
   JAVA_VERSION: '17'
-  # One switch for the whole desktop half of the release. 'false' skips the Tauri
-  # matrix and the sidecar check; nothing else needs to change to bring them back.
-  DESKTOP_RELEASES: 'false'
+  # The desktop switch is a repository variable, not an env var: `env` is not one
+  # of the contexts a job-level `if:` can read, and using it there makes the whole
+  # workflow invalid. Settings -> Secrets and variables -> Actions -> Variables,
+  # name DESKTOP_RELEASES, value true, brings the three desktop jobs back. Unset
+  # means off.
 
 concurrency:
   group: release-${{ github.ref }}
@@ -303,8 +305,9 @@ jobs:
     name: Desktop (${{ matrix.label }})
     needs: verify
     # Three Rust builds plus three pkg sidecars cost ~20 minutes per tag and were
-    # the only thing that ever failed. Off until DESKTOP_RELEASES says otherwise.
-    if: github.event_name != 'pull_request' && env.DESKTOP_RELEASES == 'true'
+    # the only thing that ever failed. Off unless the repository variable says
+    # otherwise; see the note in `env` above.
+    if: github.event_name != 'pull_request' && vars.DESKTOP_RELEASES == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -443,7 +446,7 @@ jobs:
   sidecar:
     name: Desktop sidecar
     needs: verify
-    if: github.event_name == 'pull_request' && env.DESKTOP_RELEASES == 'true'
+    if: github.event_name == 'pull_request' && vars.DESKTOP_RELEASES == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
