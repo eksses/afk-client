@@ -25,6 +25,8 @@ const FALLBACK: SiteInfo = {
   // resurrect an upgrade prompt.
   billingEnabled: false,
   demoBilling: false,
+  installation: 'single-tier',
+  freeTier: { cloudBotSlots: 1, cloudHoursPerDay: 6, localBots: 25 },
   defaultAdminPassword: false
 };
 

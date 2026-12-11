@@ -12,6 +12,18 @@ export interface AppEnv {
   };
 }
 
+/**
+ * The account, as the account itself may see it.
+ *
+ * Deliberately narrow: no password hash, no active flag, no internal counters.
+ * `isAdmin` is included because the clients genuinely branch on it to decide
+ * whether a console exists — it is not an entitlement, it is "which product am
+ * I looking at". `lastLoginAt` is the account's own fact about itself and is
+ * useful in Settings ("last signed in"), so it stays.
+ *
+ * Anything a *different* account's row would need — the active flag, admin
+ * notes, plan history — is only ever returned by the admin endpoints.
+ */
 export function toPublicUser(user: UserRecord): PublicUser {
   return {
     id: user.id,

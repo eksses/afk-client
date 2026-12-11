@@ -24,13 +24,30 @@ import { useSite } from '../state/SiteContext';
 import { planLabel } from '../lib/format';
 import { useCapabilities } from '../state/CapabilityContext';
 
+/**
+ * The client's product.
+ *
+ * Four places to be, all of them about your own bots. This list is the same for
+ * every account, administrators included: running the installation is a
+ * different job, and it lives in a different shell (`AdminConsole`) reached from
+ * the account row, not from this list. An administrator who wants to play
+ * Minecraft uses this screen exactly like anyone else.
+ *
+ * Hosting sits here rather than in the admin console because it is where a
+ * client answers "how do I keep this bot online", and because on a hosted
+ * install it is also where a plan is bought. On a single-tier install the page
+ * still exists; it just has nothing to sell and says so.
+ */
 const NAV = [
   { to: '/', label: 'My bots', icon: Boxes, end: true },
   { to: '/plugins', label: 'Plugins', icon: Puzzle },
   { to: '/presets', label: 'AFK presets', icon: Table2 },
-  { to: '/hosting', label: 'Hosting & plan', icon: Server },
+  { to: '/hosting', label: 'Hosting', icon: Server },
   { to: '/settings', label: 'Settings', icon: SettingsIcon }
 ];
+
+/** The admin console is a link, not a tab, and it is visible to nobody else. */
+const ADMIN_ENTRY = { to: '/admin', label: 'Server console', icon: Gauge };
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -53,11 +70,8 @@ export function AppShell() {
   const { connected } = useLive();
   const { site } = useSite();
   const caps = useCapabilities();
-  // One list, derived once. Admin is appended only when the account can open it;
-  // the route guard and the server agree with this, so the interface never
-  // advertises a door that will not open.
-  const nav = caps.isAdmin ? [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert }] : NAV;
-  const mobileNav = nav.slice(0, 4);
+  const nav = NAV;
+  const mobileNav = nav;
   const { theme, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -67,8 +81,8 @@ export function AppShell() {
   // on mobile so the page title is never out of view.
   const mobileTitle = location.pathname.startsWith('/bots/')
     ? 'Bot console'
-    : [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert, end: false }].find((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
+    : [...NAV, ADMIN_ENTRY].find((item) =>
+        'end' in item && item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
       )?.label ?? 'AFK Studio';
 
   return (
@@ -125,6 +139,24 @@ export function AppShell() {
           </div>
         ) : null}
 
+        {/* The other product. Not a tab, not a permission badge on a client
+            screen: a door to a different place, and only on an admin's copy of
+            the shell. A client's sidebar has no trace of it. */}
+        {caps.isAdmin ? (
+          <div className="px-3 pb-1">
+            <NavLink
+              to={ADMIN_ENTRY.to}
+              className={({ isActive }) =>
+                `flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  isActive ? 'bg-surface-2 text-ink' : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
+                }`
+              }
+            >
+              <ADMIN_ENTRY.icon size={18} strokeWidth={1.9} aria-hidden />
+              {ADMIN_ENTRY.label}
+            </NavLink>
+          </div>
+        ) : null}
         <div className="border-t border-line p-3">
           <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[13px] font-semibold text-ink-soft">
@@ -274,9 +306,12 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      {/* Mobile bottom navigation: four tabs plus Admin when allowed, 44px targets.
-          The column count comes from the list itself; a fixed `grid-cols-4` with
-          five items used to drop Admin off the edge of the bar. */}
+      {/* Mobile bottom navigation: the client's five, 44px targets, one line
+          each. The column count comes from the list rather than a fixed
+          `grid-cols-4`, which used to drop the fifth tab off the bar. The admin
+          console is deliberately not a tab here: a fifth icon on a phone is a
+          worse client app, and the console is a place you visit, not a place you
+          live. Admins reach it from Settings. */}
       <nav
         className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface md:hidden"
         style={{ gridTemplateColumns: `repeat(${mobileNav.length}, minmax(0, 1fr))` }}

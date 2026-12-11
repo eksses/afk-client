@@ -20,10 +20,11 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
       capabilitiesFor({
         user,
         billingEnabled: Boolean(site.billingEnabled),
-        singleTier: !site.billingEnabled,
+        installation: site.installation,
+        singleTier: site.installation ? site.installation === 'single-tier' : !site.billingEnabled,
         demoAllowed: Boolean(site.demoBilling)
       }),
-    [user, site.billingEnabled, site.demoBilling]
+    [user, site.billingEnabled, site.installation, site.demoBilling]
   );
 
   return <CapabilityContext.Provider value={value}>{children}</CapabilityContext.Provider>;

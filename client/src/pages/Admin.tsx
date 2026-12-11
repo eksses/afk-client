@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Gauge, KeyRound, LayoutDashboard, Mail, Megaphone, Settings2, ShieldAlert, Users2 } from 'lucide-react';
+import { ArrowLeft, Gauge, KeyRound, LayoutDashboard, Mail, Megaphone, Package, Settings2, ShieldAlert, Users2 } from 'lucide-react';
 import { PageHeader } from '../components/AppShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminUsers } from '../components/admin/AdminUsers';
+import { AdminProduct } from '../components/admin/AdminProduct';
 import { AdminEmail } from '../components/admin/AdminEmail';
 import { AdminAds } from '../components/admin/AdminAds';
 import { AdminSettings } from '../components/admin/AdminSettings';
@@ -25,6 +26,7 @@ import { useCapabilities } from '../state/CapabilityContext';
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'Accounts', icon: Users2 },
+  { id: 'product', label: 'Product', icon: Package },
   { id: 'email', label: 'Email', icon: Mail },
   { id: 'ads', label: 'Sponsors', icon: Megaphone },
   { id: 'settings', label: 'Settings', icon: Settings2 },
@@ -54,10 +56,15 @@ export function Admin() {
   if (!user?.isAdmin) {
     return (
       <div className="pt-6">
-        <PageHeader title="Admin" subtitle="This area is for the person who runs this server." />
+        <PageHeader title="Server console" subtitle="This area is for the person who runs this server." />
         <div className="card p-6 text-[13px] leading-relaxed text-muted">
           Your account does not have admin access. If you think it should, ask the person who set up{' '}
           {site.appName}.
+          <div className="mt-4">
+            <a href="#/" className="font-medium text-brand hover:underline">
+              Back to my bots
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -76,8 +83,16 @@ export function Admin() {
   return (
     <>
       <PageHeader
-        title="Admin"
+        title="Server console"
         subtitle={`${site.appName} · signed in as ${caps.roleLabel.toLowerCase()}. You manage ${powers.join(', ')}.`}
+        action={
+          <a
+            href="#/"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-[12.5px] font-medium text-ink-soft hover:border-line-strong hover:text-ink"
+          >
+            <ArrowLeft size={14} /> Back to my bots
+          </a>
+        }
       />
       {site.defaultAdminPassword ? (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-stop/30 bg-stop-soft px-3 py-2.5 text-[12.5px] leading-snug text-stop">
@@ -118,6 +133,7 @@ export function Admin() {
 
       {tab === 'overview' ? <AdminOverview onGoTo={goTo} /> : null}
       {tab === 'users' ? <AdminUsers /> : null}
+      {tab === 'product' ? <AdminProduct /> : null}
       {tab === 'email' ? <AdminEmail /> : null}
       {tab === 'ads' ? <AdminAds /> : null}
       {tab === 'settings' ? <AdminSettings /> : null}
