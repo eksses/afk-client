@@ -74,8 +74,22 @@ curl -fsSL https://raw.githubusercontent.com/eksses/afk-client/main/install.sh |
 
 It asks five questions, shows a summary, and then installs Node, the app, the
 database, a service that starts on boot, and HTTPS if you give it a domain. Your
-data lives in `/var/lib/afk-studio`, the settings in `/etc/afk-studio`, and
-everything is removed again with `sudo ./install.sh --uninstall`.
+data lives in `/var/lib/afk-studio`, the settings in `/etc/afk-studio`.
+
+The same script handles the whole life of the install, so there is nothing to
+remember beyond one command:
+
+```bash
+sudo ./install.sh              # install, or upgrade if something is already here
+sudo ./install.sh --status     # what is installed right now
+sudo ./install.sh --uninstall  # remove it, keeping your accounts and bots
+```
+
+An upgrade replaces the code and keeps the database, the secrets, the settings,
+the domain and every account — no uninstall first. It also recognises the state
+"data but no app" (you removed it before) and reinstalls over the old secrets, so
+everybody's bots come back instead of silently disappearing behind new encryption
+keys.
 
 ```
 ? Where should the databases live?

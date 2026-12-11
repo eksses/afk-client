@@ -10,7 +10,10 @@ import { readSmtp, sendMail } from '../../services/mailer.js';
 import { usesDefaultCredentials } from '../../services/adminBootstrap.js';
 import { entitlements } from '../../services/entitlements.js';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const miscRoutes = new Hono<AppEnv>();
 
@@ -190,6 +193,30 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
   });
 });
 
+/**
+ * The version this build reports, read from the package manifest beside it.
+ *
+ * It is deliberately read from disk rather than baked in at build time: a
+ * self-hosted copy is upgraded by replacing files, and the number in the file
+ * is the truth about what is installed. If the file cannot be read the answer
+ * is 'unknown' rather than a crash — a version string is not worth a 500.
+ */
+let cachedVersion: string | null = null;
+function readVersion(): string {
+  if (cachedVersion) return cachedVersion;
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    // dist/http/routes -> server/, or src/http/routes -> server/
+    const manifest = JSON.parse(readFileSync(join(here, '..', '..', '..', 'package.json'), 'utf8')) as {
+      version?: string;
+    };
+    cachedVersion = manifest.version ?? 'unknown';
+  } catch {
+    cachedVersion = 'unknown';
+  }
+  return cachedVersion;
+}
+
 /** Server health, database mode and runtime facts for the Hosting page. */
 miscRoutes.get('/status', async (c) => {
   const { db, manager, startTime } = getServices();
@@ -197,6 +224,10 @@ miscRoutes.get('/status', async (c) => {
   const freeCloudHours = Math.round(config.quota.freeCloudMinutesPerDay / 60);
   return c.json({
     ok: true,
+    // Which build is answering. The installer compares this with the version it
+    // is about to lay down, so an upgrade can report "1.1.1 -> 1.2.0" instead of
+    // guessing, and a re-run of the same version can say so.
+    version: readVersion(),
     uptimeSeconds: Math.round((Date.now() - startTime) / 1000),
     runtime: {
       node: process.version,

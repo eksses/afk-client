@@ -23,6 +23,7 @@
     "mobile:sync": "npm --workspace client run build && cd mobile && npx cap sync",
     "smoke": "npm --workspace server run smoke",
     "admin:smoke": "npm --workspace server run admin:smoke",
+    "installer:test": "bash scripts/installer-test.sh",
     "icons:desktop": "node desktop/make-icons.mjs"
   },
   "devDependencies": {
