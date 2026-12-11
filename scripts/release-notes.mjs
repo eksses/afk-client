@@ -16,12 +16,42 @@ const version = process.argv[2] ?? 'dev';
 // names found") are captured and dropped. Inheriting it would print them — and
 // this script's stdout is redirected into notes.md by the release job, so
 // anything unexpected on stdout ends up in the release notes.
-function git(args, fallback = '') {
+/**
+ * Run git, and say so when it fails.
+ *
+ * The silent version of this was the bug behind a release page that announced
+ * "0 changes": the commit range below named a tag the shallow clone did not
+ * have, git exited non-zero, the fallback returned '', and the notes quietly
+ * rendered as if the release were empty. A fallback is fine; one that hides why
+ * it was used is not.
+ */
+function git(args, fallback = '', { quiet = true } = {}) {
   try {
     return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  } catch {
+  } catch (error) {
+    if (!quiet) {
+      const detail = String(error.stderr ?? error.message ?? '').trim().split('\n')[0];
+      process.stderr.write(`release-notes: git ${args[0]} failed (${detail}); using fallback\n`);
+    }
     return fallback;
   }
+}
+
+/**
+ * The tag for the release before this one.
+ *
+ * A release runner checks out shallow and tags the commit it just built, so the
+ * previous tag usually exists as a *name* from `ls-remote` but not as an object
+ * git can walk from. Returning that name was the mistake: `git log v1.1.1..HEAD`
+ * then fails, and the notes came out empty. The tag is fetched shallow first so
+ * there is something to compare against; if the fetch fails the range simply
+ * starts at the beginning, which the caller caps.
+ */
+function ensureTag(tag) {
+  if (!tag) return false;
+  if (git(['rev-parse', '--verify', `refs/tags/${tag}`], '')) return true;
+  git(['fetch', '--depth=1', 'origin', `refs/tags/${tag}:refs/tags/${tag}`], '', { quiet: false });
+  return Boolean(git(['rev-parse', '--verify', `refs/tags/${tag}`], ''));
 }
 
 // The previous tag, so the notes only describe this release.
@@ -55,7 +85,11 @@ const previous =
     });
     return older.at(-1) ?? '';
   })();
-const range = previous ? `${previous}..HEAD` : 'HEAD';
+
+// A name is not a commit. Make sure the tag can actually be walked from before
+// building a range out of it.
+const usable = ensureTag(previous) ? previous : '';
+const range = usable ? `${usable}..HEAD` : 'HEAD';
 // No --no-merges: the merge commit is the release's own description when the tag
 // sits on it. Inner branch commits are still listed separately, and the dedupe
 // above keeps that readable.
@@ -81,10 +115,10 @@ const highlights = subjects
 // the range is the entire history rather than one version's worth of work.
 const everything = subjects.slice(0, 40);
 
-if (!previous) {
+if (!usable) {
   // Nothing to compare against. Say so, rather than implying this release
   // contained everything listed.
-  process.stderr.write('release-notes: no previous v* tag found; listing recent commits only\n');
+  process.stderr.write('release-notes: no usable previous tag; listing recent commits only\n');
 }
 
 const bullets = (items) => items.map((item) => `- ${item.replace(/^[a-z]+: /i, '')}`).join('\n') || '- Behind-the-scenes fixes.';
