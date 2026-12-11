@@ -12,9 +12,13 @@ import { execFileSync } from 'node:child_process';
 
 const version = process.argv[2] ?? 'dev';
 
+// `stdio` matters: the default pipes stderr, so git's own complaints ("fatal: No
+// names found") are captured and dropped. Inheriting it would print them — and
+// this script's stdout is redirected into notes.md by the release job, so
+// anything unexpected on stdout ends up in the release notes.
 function git(args, fallback = '') {
   try {
-    return execFileSync('git', args, { encoding: 'utf8' }).trim();
+    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch {
     return fallback;
   }
