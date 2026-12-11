@@ -25,20 +25,67 @@ function git(args, fallback = '') {
 }
 
 // The previous tag, so the notes only describe this release.
-const previous = git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^'], '');
+//
+// `describe` needs the tag in the local clone, and a shallow checkout (which is
+// what a release runner has by default) often has none. Falling back to "since
+// the beginning of history" then lists every commit ever made, which is why a
+// release page once described years of work as new. The fallback below asks the
+// API instead, and the range is bounded either way.
+const previous =
+  git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^'], '') ||
+  (() => {
+    // The tag before this version, from the remote. Silent when offline: the
+    // commit range is then capped below rather than unbounded.
+    const list = git(['ls-remote', '--tags', '--refs', 'origin', 'v*'], '');
+    const versions = list
+      .split('\n')
+      .map((line) => line.split('refs/tags/')[1]?.trim())
+      .filter((tag) => tag && /^v\d+\.\d+\.\d+$/.test(tag))
+      .sort((a, b) => {
+        const pa = a.slice(1).split('.').map(Number);
+        const pb = b.slice(1).split('.').map(Number);
+        for (let i = 0; i < 3; i += 1) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+        return 0;
+      });
+    const older = versions.filter((tag) => {
+      const pv = tag.slice(1).split('.').map(Number);
+      const cv = version.replace(/^v/, '').split('.').map(Number);
+      for (let i = 0; i < 3; i += 1) if (pv[i] !== cv[i]) return pv[i] < cv[i];
+      return false;
+    });
+    return older.at(-1) ?? '';
+  })();
 const range = previous ? `${previous}..HEAD` : 'HEAD';
-const log = git(['log', '--no-merges', '--pretty=format:%s', range]);
+// No --no-merges: the merge commit is the release's own description when the tag
+// sits on it. Inner branch commits are still listed separately, and the dedupe
+// above keeps that readable.
+const log = git(['log', '--pretty=format:%s', range]);
 
 const subjects = log
   .split('\n')
   .map((line) => line.trim())
-  .filter((line) => line && !/^v?\d+\.\d+\.\d+$/.test(line));
+  // Merge commits carry the only description a squashed or merged branch has.
+  // Without them a release tag cut straight after a merge renders as one line
+  // reading "Merge pull request #18…", which tells a reader nothing about what
+  // changed. The list is deduplicated below so a branch merged from main twice
+  // does not repeat itself.
+  .map((line) => line.replace(/^Merge pull request #\d+ from [^ ]+\s*/i, '').trim())
+  .filter((line) => line && !/^v?\d+\.\d+\.\d+$/.test(line) && !/^Merge (branch|remote-tracking)/i.test(line))
+  .filter((line, index, all) => all.indexOf(line) === index);
 
 const highlights = subjects
   .filter((line) => /^(add|make|give|ship|support|introduce|rewrite|new)\b/i.test(line))
   .slice(0, 6);
 
+// 40 is a reading limit, but it must also bound the no-previous-tag case, where
+// the range is the entire history rather than one version's worth of work.
 const everything = subjects.slice(0, 40);
+
+if (!previous) {
+  // Nothing to compare against. Say so, rather than implying this release
+  // contained everything listed.
+  process.stderr.write('release-notes: no previous v* tag found; listing recent commits only\n');
+}
 
 const bullets = (items) => items.map((item) => `- ${item.replace(/^[a-z]+: /i, '')}`).join('\n') || '- Behind-the-scenes fixes.';
 

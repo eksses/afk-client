@@ -19,6 +19,11 @@ if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
 
 const files = [
   'package.json',
+  // The client is in this list because it was not, and it drifted: it still said
+  // 1.0.0 while everything else shipped 1.1.1, and the About panel read from it.
+  // A version that only some of the manifests share is a version somebody will
+  // eventually report in a bug.
+  'client/package.json',
   'desktop/package.json',
   'server/package.json',
   'mobile-native/engine/package.json',
