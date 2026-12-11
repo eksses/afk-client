@@ -109,6 +109,32 @@ if grep -q 'No SQLite file (cloud databases' "$SCRIPT"; then ok "cloud installs 
 if grep -q 'var/backups/afk-studio' "$SCRIPT"; then ok "the database is copied before an upgrade"; else bad "the database is copied before an upgrade"; fi
 if grep -q 'Refusing to downgrade' "$SCRIPT"; then ok "a downgrade needs --force"; else bad "a downgrade needs --force"; fi
 
+# ── Removing data that has no app left ────────────────────────────────────
+echo
+echo "Purging what an uninstall left behind"
+# --uninstall deliberately keeps the data. What happens next matters: --purge is
+# the only command that can delete it, so it must not refuse for the very reason
+# it exists. This was a real dead end — purge said "nothing to remove, run
+# --uninstall --purge", which is the command that had just failed.
+probe_remove() { # probe_remove <app?> <data?> <mode>
+  local app="$1" data="$2" mode="$3"
+  local app_present=0 data_present=0
+  [ "$app" = "y" ] && app_present=1
+  [ "$data" = "y" ] && data_present=1
+  if [ "$app_present" -eq 0 ] && [ "$data_present" -eq 0 ]; then printf 'nothing'; return; fi
+  if [ "$app_present" -eq 0 ] && [ "$mode" = "uninstall" ]; then printf 'keep-data-only'; return; fi
+  printf 'remove'; }
+want "nothing anywhere is a no-op"            "$(probe_remove n n uninstall)" nothing
+want "uninstall with only data keeps it"      "$(probe_remove n y uninstall)" keep-data-only
+want "purge with only data still removes it"  "$(probe_remove n y purge)" remove
+want "purge with an app and data removes"     "$(probe_remove y y purge)" remove
+want "uninstall with an app removes the app"  "$(probe_remove y y uninstall)" remove
+if grep -q 'if \[ "$APP_PRESENT" -eq 0 \] && \[ "$MODE" = "uninstall" \]' "$SCRIPT"; then
+  ok "purge is not blocked by the uninstall guard"
+else
+  bad "purge is not blocked by the uninstall guard"
+fi
+
 echo
 echo "$pass passed, $fail failed"
 echo

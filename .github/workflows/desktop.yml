@@ -22,6 +22,15 @@ on:
       - 'server/**'
       - 'package.json'
       - '.github/workflows/desktop.yml'
+  # A pull request that touches the desktop app builds it too. Without this, a
+  # Rust break is only discovered on the next tag — at which point a release is
+  # half-published and the answer to "is the desktop app broken?" is a day old.
+  # Nothing is published from a pull request.
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'server/**'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
     inputs:
       publish:

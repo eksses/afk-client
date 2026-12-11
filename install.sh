@@ -387,7 +387,19 @@ if [ "$MODE" = "uninstall" ] || [ "$MODE" = "purge" ]; then
 
   # Removing something that is not there should say so, not print four ticks
   # and a "Done" for work it did not do.
-  if [ "$APP_PRESENT" -eq 0 ]; then
+  # No app but data still here. Plain --uninstall is a no-op that keeps the data,
+  # which is right. --purge is the one request that means "delete this", so it has
+  # to actually do it — otherwise the only command that can remove the data is one
+  # that refuses to run, which is a dead end (and it told people to run itself).
+  if [ "$APP_PRESENT" -eq 0 ] && [ "$DATA_PRESENT" -eq 0 ]; then
+    say ""
+    say "  ${B}Nothing to remove.${RESET}"
+    say "  There is no copy in ${INSTALL_DIR}, no ${SERVICE}.service, and no data."
+    say ""
+    exit 0
+  fi
+
+  if [ "$APP_PRESENT" -eq 0 ] && [ "$MODE" = "uninstall" ]; then
     say ""
     say "  ${B}Nothing to remove.${RESET}"
     say "  There is no copy in ${INSTALL_DIR} and no ${SERVICE}.service on this machine."
@@ -396,14 +408,21 @@ if [ "$MODE" = "uninstall" ] || [ "$MODE" = "purge" ]; then
       say "  ${DIM}Your data from an earlier install is still here:${RESET}"
       [ -f "${CONFIG_DIR}/afk-studio.env" ] && say "    ${CONFIG_DIR}/afk-studio.env"
       [ -d "$DATA_DIR" ] && say "    ${DATA_DIR}"
-      say "  ${DIM}Install again to use it, or delete it with --uninstall --purge.${RESET}"
+      say "  ${DIM}Install again to use it, or delete it with: sudo ./install.sh --purge${RESET}"
     fi
     say ""
     exit 0
   fi
 
-  step "Removing $APP_NAME"
-  describe_found
+  # App gone, data present, purge asked for: no service to stop and no files to
+  # remove, so the work below is only the last two steps. Say that plainly.
+  if [ "$APP_PRESENT" -eq 0 ]; then
+    step "Removing $APP_NAME data"
+    info "The application is already gone; what is left is the data."
+  fi
+
+  [ "$APP_PRESENT" -eq 1 ] && step "Removing $APP_NAME"
+  [ "$APP_PRESENT" -eq 1 ] && describe_found
 
   # Deleting somebody's users, bots and chat history is not a thing to do
   # because they typed one flag in the wrong shell. Ask, unless they already
