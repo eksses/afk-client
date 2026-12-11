@@ -300,15 +300,19 @@ object Json {
         if (json == null) return CloudState()
         fun text(key: String): String? =
             json.optString(key).takeIf { it.isNotEmpty() && it != "null" }
+        val activeServer = text("activeServer") ?: "official"
+        val activeSignedIn = json.optBoolean("signedIn")
         return CloudState(
             url = text("url"),
             officialUrl = text("officialUrl"),
             selfHostUrl = text("selfHostUrl"),
-            activeServer = text("activeServer") ?: "official",
+            activeServer = activeServer,
             email = text("email"),
-            signedIn = json.optBoolean("signedIn"),
-            officialSignedIn = json.optBoolean("officialSignedIn") || json.optBoolean("signedIn"),
-            selfSignedIn = json.optBoolean("selfSignedIn"),
+            signedIn = activeSignedIn,
+            // Older engines only reported whether the active server was signed
+            // in. Do not misread a self-hosted session as an official one.
+            officialSignedIn = json.optBoolean("officialSignedIn", activeServer != "self" && activeSignedIn),
+            selfSignedIn = json.optBoolean("selfSignedIn", activeServer == "self" && activeSignedIn),
             selfEmail = text("selfEmail"),
             // Both may be absent: a server that has not been asked yet, or one
             // version behind. Absent stays null rather than becoming "free".

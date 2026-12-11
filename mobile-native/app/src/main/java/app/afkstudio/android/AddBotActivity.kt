@@ -26,8 +26,11 @@ import app.afkstudio.android.databinding.ActivityAddBinding
 import app.afkstudio.android.databinding.ItemPresetBinding
 import app.afkstudio.android.ui.Chrome
 import app.afkstudio.android.ui.Motion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * Add a bot, one question at a time.
@@ -48,6 +51,9 @@ class AddBotActivity : AppCompatActivity() {
 
     private var where: Where = Where.PHONE
     private var preset = "gentle"
+    private var pendingRequestId: String? = null
+    private var saveTimeout: Job? = null
+    private var commandObserver: AutoCloseable? = null
 
     /** "java" or "bedrock": what kind of server this bot joins. */
     private var edition = "java"
@@ -70,6 +76,7 @@ class AddBotActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener { finish() }
         binding.submit.setOnClickListener { submit() }
+        commandObserver = EngineLink.observe { event -> handleSaveEvent(event) }
         binding.editionJava.setOnClickListener {
             if (edition != "java") {
                 edition = "java"
@@ -241,6 +248,7 @@ class AddBotActivity : AppCompatActivity() {
     }
 
     private fun submit() {
+        if (pendingRequestId != null) return
         val address = binding.address.text?.toString()?.trim().orEmpty()
         val username = binding.username.text?.toString()?.trim().orEmpty()
         val name = binding.name.text?.toString()?.trim().orEmpty()
@@ -259,6 +267,7 @@ class AddBotActivity : AppCompatActivity() {
             // The cloud API takes host and port separately, and knows four of
             // the five local behaviours. Anything else is left to its default.
             val target = Address.split(address)
+            val requestId = beginSave()
             EngineLink.cloudAdd(Bundle().apply {
                 putString("host", target.host)
                 putInt("port", target.port)
@@ -268,7 +277,7 @@ class AddBotActivity : AppCompatActivity() {
                 putString("runMode", "cloud")
                 if (preset in CLOUD_PRESETS) putString("afkPreset", preset)
                 if (password.isNotEmpty()) putString("password", password)
-            })
+            }, where.server, requestId)
         } else {
             val bot = JSONObject().apply {
                 put("address", address)
@@ -278,11 +287,67 @@ class AddBotActivity : AppCompatActivity() {
                 put("edition", edition)
                 if (password.isNotEmpty()) put("password", password)
             }
-            EngineLink.add(bot)
+            val requestId = beginSave()
+            EngineLink.add(bot, requestId)
         }
-        // The engine starts a new bot by itself; going back shows it connecting.
+        // Do not close yet: the engine sends botSaved only after the record has
+        // been written to the phone's app-private storage (or the cloud server).
         Chrome.tick(this)
-        finish()
+    }
+
+    private fun beginSave(): String {
+        val requestId = UUID.randomUUID().toString()
+        pendingRequestId = requestId
+        binding.error.visibility = View.GONE
+        binding.submit.isEnabled = false
+        binding.submit.setText(R.string.saving_bot)
+        saveTimeout?.cancel()
+        saveTimeout = lifecycleScope.launch {
+            delay(15_000)
+            if (pendingRequestId == requestId) {
+                pendingRequestId = null
+                paintSubmit()
+                showError(getString(R.string.err_no_answer))
+            }
+        }
+        return requestId
+    }
+
+    private fun handleSaveEvent(event: JSONObject) {
+        val requestId = pendingRequestId ?: return
+        if (event.optString("requestId") != requestId) return
+        when (event.optString("type")) {
+            "botSaved" -> {
+                pendingRequestId = null
+                saveTimeout?.cancel()
+                Chrome.hideKeyboard(this)
+                finish()
+            }
+            "error" -> {
+                pendingRequestId = null
+                saveTimeout?.cancel()
+                paintSubmit()
+                showError(event.optString("message").ifEmpty { getString(R.string.err_generic) })
+            }
+        }
+    }
+
+    private fun paintSubmit() {
+        binding.submit.isEnabled = true
+        binding.submit.setText(if (where.isCloud) R.string.add_to_cloud else R.string.add_and_run)
+    }
+
+    override fun onDestroy() {
+        saveTimeout?.cancel()
+        commandObserver?.close()
+        commandObserver = null
+        super.onDestroy()
+    }
+
+    private fun showError(message: String) {
+        binding.error.text = message
+        binding.error.visibility = View.VISIBLE
+        Motion.enter(binding.error, from = 4f)
     }
 
     private fun showError(message: Int, field: EditText) {

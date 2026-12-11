@@ -75,7 +75,8 @@ class MainActivity : AppCompatActivity() {
         adapter = BotAdapter(
             onToggle = { bot ->
                 if (bot.where == Where.CLOUD || bot.where == Where.SELF) {
-                    if (bot.isRunning) EngineLink.cloudStop(bot.id) else EngineLink.cloudStart(bot.id)
+                    if (bot.isRunning) EngineLink.cloudStop(bot.id, bot.where.server)
+                    else EngineLink.cloudStart(bot.id, bot.where.server)
                 } else {
                     if (bot.isRunning) EngineLink.stop(bot.id) else EngineLink.start(bot.id)
                 }
@@ -98,7 +99,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.addButton.setOnClickListener { view ->
             Chrome.press(view)
-            AddBotActivity.open(this, where)
+            openAddOrServers()
         }
         binding.emptyAction.setOnClickListener { view ->
             Chrome.press(view)
@@ -115,6 +116,15 @@ class MainActivity : AppCompatActivity() {
         }
         binding.navBots.setOnClickListener {
             binding.botList.smoothScrollToPosition(0)
+        }
+
+        // The screen must follow the engine: without collecting this state, a
+        // successful save appears to leave the list empty until another action
+        // happens to call render(). This also paints the saved list on launch.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                store.state.collect(::render)
+            }
         }
 
         // The engine belongs to the service; this only makes sure it is up.
@@ -154,17 +164,13 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
-        // Switching to a cloud segment also switches which server the engine is
-        // pointed at, so the bot list and every command after it agree.
+        // Only switch to a server that can actually be addressed. Selecting
+        // Mine without a saved URL keeps the person here and shows a setup state;
+        // the explicit button is what opens server settings.
         if (next.isCloud) {
-            EngineLink.useServer(next.server)
-            EngineLink.cloudBots()
-            if (store.state.value.cloud.activeServer != next.server) {
-                val url = if (next == Where.SELF) store.state.value.cloud.selfHostUrl else null
-                if (next == Where.SELF && url.isNullOrBlank()) {
-                    // No address yet: send them to the one screen that asks.
-                    ServersActivity.openSelfHost(this)
-                }
+            val cloud = store.state.value.cloud
+            if (next != Where.SELF || !cloud.selfHostUrl.isNullOrBlank()) {
+                EngineLink.useServer(next.server)
             }
         }
         render(store.state.value)
@@ -184,7 +190,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun delete(bot: Bot) {
         Chrome.tick(this)
-        if (bot.where.isCloud) EngineLink.cloudRemove(bot.id) else EngineLink.remove(bot.id)
+        if (bot.where.isCloud) EngineLink.cloudRemove(bot.id, bot.where.server) else EngineLink.remove(bot.id)
         motionSettle()
         Snack.show(
             binding.root,
@@ -194,7 +200,7 @@ class MainActivity : AppCompatActivity() {
             if (bot.where.isCloud) {
                 // Creating it again is the honest undo on a server that owns the
                 // record: the same name, address and preset.
-                EngineLink.cloudAdd(bot.toBundle())
+                EngineLink.cloudAdd(bot.toBundle(), bot.where.server)
             } else {
                 EngineLink.add(bot.toJson())
             }
@@ -215,20 +221,21 @@ class MainActivity : AppCompatActivity() {
      * nobody found it.
      */
     private fun openAddOrServers() {
+        val cloud = store.state.value.cloud
         when {
-            where.isCloud && !store.state.value.cloud.activeSignedIn ->
-                AccountActivity.open(this, where.server)
-            where.isCloud && where == Where.SELF && store.state.value.cloud.selfHostUrl.isNullOrBlank() ->
+            where == Where.PHONE -> AddBotActivity.open(this, where)
+            where == Where.SELF && cloud.selfHostUrl.isNullOrBlank() ->
                 ServersActivity.openSelfHost(this)
+            where == Where.CLOUD && !cloud.officialSignedIn ->
+                AccountActivity.open(this, "official")
+            where == Where.SELF && !cloud.selfSignedIn ->
+                AccountActivity.open(this, "self")
             else -> AddBotActivity.open(this, where)
         }
     }
 
     private fun render(ui: BotStore.Ui) {
-        val bots = when (where) {
-            Where.PHONE -> ui.bots
-            else -> ui.cloudBots
-        }
+        val bots = ui.botsFor(where)
         val online = bots.count { it.status == Status.ONLINE }
         val running = bots.count { it.isRunning }
 
@@ -278,30 +285,54 @@ class MainActivity : AppCompatActivity() {
         val empty = ui.ready && bots.isEmpty()
         binding.empty.visibility = if (empty) View.VISIBLE else View.GONE
         binding.botList.visibility = if (empty) View.GONE else View.VISIBLE
-        binding.segments.visibility = if (empty && !ui.cloud.officialSignedIn) View.GONE else View.VISIBLE
+        // Keep all destinations reachable while signed out. Hiding the segment
+        // control on the logged-out empty state trapped people on that screen.
+        binding.segments.visibility = View.VISIBLE
         binding.bulkActions.visibility =
             if (!empty && where == Where.PHONE && bots.size > 1) View.VISIBLE else View.GONE
 
-        // The empty state says different things in each place. On the two cloud
-        // segments the honest first step is signing in, not creating a bot.
-        val signedIn = ui.cloud.activeSignedIn
-        binding.emptyTitle.setText(
-            when {
-                where == Where.PHONE -> R.string.empty_title
-                signedIn -> if (where == Where.SELF) R.string.empty_self_title else R.string.empty_cloud_title
-                else -> R.string.empty_cloud_signin_title
+        // Each server has a real signed-out / not-configured state, not a blank
+        // list that takes people somewhere unrelated. Login belongs to that
+        // server; phone bots never need an account.
+        val cloud = ui.cloud
+        val emptyTitle = when (where) {
+            Where.PHONE -> R.string.empty_title
+            Where.CLOUD -> if (cloud.officialSignedIn) R.string.empty_cloud_title else R.string.official_not_signed_in_title
+            Where.SELF -> when {
+                cloud.selfHostUrl.isNullOrBlank() -> R.string.self_not_configured_title
+                cloud.selfSignedIn -> R.string.empty_self_title
+                else -> R.string.self_not_signed_in_title
             }
-        )
-        binding.emptyLine.setText(
-            when {
-                where == Where.PHONE -> R.string.empty_line
-                signedIn -> if (where == Where.SELF) R.string.empty_self_line else R.string.empty_cloud_line
-                else -> R.string.empty_cloud_signin_line
+        }
+        val emptyLine = when (where) {
+            Where.PHONE -> R.string.empty_line
+            Where.CLOUD -> if (cloud.officialSignedIn) R.string.empty_cloud_line else R.string.official_not_signed_in_line
+            Where.SELF -> when {
+                cloud.selfHostUrl.isNullOrBlank() -> R.string.self_not_configured_line
+                cloud.selfSignedIn -> R.string.empty_self_line
+                else -> R.string.self_not_signed_in_line
             }
-        )
-        binding.emptyAction.setText(
-            if (where == Where.PHONE || signedIn) R.string.create_first_bot else R.string.go_to_settings
-        )
+        }
+        val emptyAction = when (where) {
+            Where.PHONE -> R.string.create_first_bot
+            Where.CLOUD -> if (cloud.officialSignedIn) R.string.create_first_bot else R.string.sign_in
+            Where.SELF -> when {
+                cloud.selfHostUrl.isNullOrBlank() -> R.string.add_server_address
+                cloud.selfSignedIn -> R.string.create_first_bot
+                else -> R.string.sign_in
+            }
+        }
+        binding.emptyTitle.setText(emptyTitle)
+        binding.emptyLine.setText(emptyLine)
+        binding.emptyAction.setText(emptyAction)
+        val addAction = when {
+            where == Where.PHONE -> R.string.new_bot
+            where == Where.CLOUD && !cloud.officialSignedIn -> R.string.sign_in
+            where == Where.SELF && cloud.selfHostUrl.isNullOrBlank() -> R.string.add_server_address
+            where == Where.SELF && !cloud.selfSignedIn -> R.string.sign_in
+            else -> R.string.new_bot
+        }
+        binding.addButton.contentDescription = getString(addAction)
 
         binding.footnote.setText(
             when (where) {
@@ -325,6 +356,13 @@ class MainActivity : AppCompatActivity() {
         // The engine may have restarted while a settings screen was open.
         BotService.start(this)
         EngineLink.hello()
-        EngineLink.cloudBots()
+        val cloud = store.state.value.cloud
+        if (where.isCloud) {
+            if (where != Where.SELF || !cloud.selfHostUrl.isNullOrBlank()) {
+                EngineLink.useServer(where.server)
+            }
+        } else if (cloud.activeSignedIn) {
+            EngineLink.cloudBots(cloud.activeServer)
+        }
     }
 }

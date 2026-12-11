@@ -76,7 +76,7 @@ class DetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 store.state.collect { ui ->
-                    val bot = (if (where.isCloud) ui.cloudBots else ui.bots).firstOrNull { it.id == botId }
+                    val bot = ui.botsFor(where).firstOrNull { it.id == botId }
                     render(bot, ui)
                 }
             }
@@ -150,7 +150,7 @@ class DetailActivity : AppCompatActivity() {
     private fun send() {
         val text = binding.message.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
-        if (where.isCloud) EngineLink.cloudChat(botId, text) else EngineLink.chat(botId, text)
+        if (where.isCloud) EngineLink.cloudChat(botId, text, where.server) else EngineLink.chat(botId, text)
         binding.message.setText("")
         Chrome.tick(this)
     }

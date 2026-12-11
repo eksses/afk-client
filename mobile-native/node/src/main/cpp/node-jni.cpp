@@ -131,19 +131,24 @@ void redirectStdioToLogcat() {
 extern "C" JNIEXPORT jint JNICALL
 Java_app_afkstudio_android_node_NodeRuntime_nativeStart(
         JNIEnv *env, jobject /* this */, jobjectArray arguments, jstring modulesPath,
-        jstring dataDir, jboolean logToLogcat) {
+        jstring homeDir, jstring dataDir, jboolean logToLogcat) {
     env->GetJavaVM(&g_vm);
 
     const char *path = env->GetStringUTFChars(modulesPath, nullptr);
     setenv("NODE_PATH", path, 1);
     env->ReleaseStringUTFChars(modulesPath, path);
 
-    // os.homedir() and friends read this; the app's private folder is the only
-    // writable place guaranteed to exist.
-    const char *home = env->GetStringUTFChars(dataDir, nullptr);
+    // The engine's durable store has an explicit app-private location. HOME
+    // and TMPDIR remain the app files directory; this avoids accidentally
+    // storing bots in an external folder or depending on runtime defaults.
+    const char *home = env->GetStringUTFChars(homeDir, nullptr);
     setenv("HOME", home, 1);
     setenv("TMPDIR", home, 1);
-    env->ReleaseStringUTFChars(dataDir, home);
+    env->ReleaseStringUTFChars(homeDir, home);
+
+    const char *storage = env->GetStringUTFChars(dataDir, nullptr);
+    setenv("AFK_DATA_DIR", storage, 1);
+    env->ReleaseStringUTFChars(dataDir, storage);
 
     const jsize count = env->GetArrayLength(arguments);
     size_t bytes = sizeof(int) + sizeof(char *) * (count + 1);

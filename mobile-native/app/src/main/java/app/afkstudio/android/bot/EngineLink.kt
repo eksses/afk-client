@@ -100,7 +100,11 @@ object EngineLink {
         put("t", "updateBot"); put("id", id); put("changes", changes)
     }
 
-    fun add(bot: JSONObject) = send { put("t", "addBot"); put("bot", bot) }
+    fun add(bot: JSONObject, requestId: String? = null) = send {
+        put("t", "addBot")
+        put("bot", bot)
+        requestId?.let { put("requestId", it) }
+    }
 
     fun refreshServers() = send { put("t", "refreshServers") }
 
@@ -149,19 +153,33 @@ object EngineLink {
     /** Save the address of a server the person runs themselves. */
     fun setSelfHost(url: String) = send { put("t", "setSelfHost"); put("url", url) }
 
-    fun cloudBots() = send { put("t", "cloudBots") }
-
-    fun cloudStart(id: String) = send { put("t", "cloudStart"); put("id", id) }
-
-    fun cloudStop(id: String) = send { put("t", "cloudStop"); put("id", id) }
-
-    fun cloudRemove(id: String) = send { put("t", "cloudRemove"); put("id", id) }
-
-    fun cloudChat(id: String, text: String) = send {
-        put("t", "cloudChat"); put("id", id); put("text", text)
+    fun cloudBots(server: String? = null) = send {
+        put("t", "cloudBots")
+        server?.let { put("server", it) }
     }
 
-    fun cloudAdd(bot: Bundle) = send { put("t", "cloudAddBot"); put("bot", bot.toJson()) }
+    fun cloudStart(id: String, server: String = "official") = send {
+        put("t", "cloudStart"); put("id", id); put("server", server)
+    }
+
+    fun cloudStop(id: String, server: String = "official") = send {
+        put("t", "cloudStop"); put("id", id); put("server", server)
+    }
+
+    fun cloudRemove(id: String, server: String = "official") = send {
+        put("t", "cloudRemove"); put("id", id); put("server", server)
+    }
+
+    fun cloudChat(id: String, text: String, server: String = "official") = send {
+        put("t", "cloudChat"); put("id", id); put("text", text); put("server", server)
+    }
+
+    fun cloudAdd(bot: Bundle, server: String = "official", requestId: String? = null) = send {
+        put("t", "cloudAddBot")
+        put("bot", bot.toJson())
+        put("server", server)
+        requestId?.let { put("requestId", it) }
+    }
 
     /** The service's notification summary: what to put on one line. */
     fun summary(event: JSONObject): String? {
