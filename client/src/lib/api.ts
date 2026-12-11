@@ -99,6 +99,12 @@ export interface SiteInfo {
   sponsor: { sidebar: SponsorUnit | null; inline: SponsorUnit | null };
   emailConfigured: boolean;
   advertiseWith: string | null;
+  /** False on a self-hosted install with no payment provider: there is no Pro. */
+  billingEnabled: boolean;
+  /** The operator opted into the free-upgrade demo path (AFK_ALLOW_DEMO=1). */
+  demoBilling: boolean;
+  /** True while the installer's bootstrap password is still in use (admins only). */
+  defaultAdminPassword: boolean;
 }
 
 export interface SponsorUnit {

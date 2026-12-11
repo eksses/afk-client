@@ -14,12 +14,14 @@ import {
 import { PageHeader } from '../components/AppShell';
 import { Button, Card, Field, SectionTitle, Toggle, inputClass } from '../components/ui';
 import { useAuth } from '../state/AuthContext';
+import { useCapabilities } from '../state/CapabilityContext';
 import { useToast } from '../state/ToastContext';
 import { API_BASE, api } from '../lib/api';
 import type { ServerStatus } from '../lib/types';
 
 export function Settings() {
   const { user, setUser, logout, billingEnabled } = useAuth();
+  const caps = useCapabilities();
   const toast = useToast();
 
   const [status, setStatus] = useState<ServerStatus | null>(null);
@@ -185,13 +187,17 @@ export function Settings() {
         <Card className="p-4">
           <SectionTitle
             title="Alerts"
-            hint={user?.isPro ? 'Get a Discord message when a bot is kicked.' : 'Discord alerts are part of Pro.'}
+            hint={
+              caps.canUsePaidFeatures
+                ? 'Get a Discord message when a bot is kicked.'
+                : 'Discord alerts are part of Pro.'
+            }
             action={
-              user?.isPro ? null : (
+              caps.showBilling && !caps.canUsePaidFeatures ? (
                 <a href="#/hosting" className="text-[12.5px] font-medium text-brand hover:underline">
                   See Pro
                 </a>
-              )
+              ) : null
             }
           />
           <Field
@@ -205,7 +211,7 @@ export function Settings() {
               value={settings['alerts.discordWebhook'] ?? ''}
               onChange={(event) => void persistSetting('alerts.discordWebhook', event.target.value)}
               placeholder="https://discord.com/api/webhooks/…"
-              disabled={!user?.isPro}
+              disabled={!caps.canUsePaidFeatures}
               spellCheck={false}
             />
           </Field>

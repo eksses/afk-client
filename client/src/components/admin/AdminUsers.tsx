@@ -5,6 +5,7 @@ import { Notice, Panel, formatWhen } from './shared';
 import { adminApi, type AdminUserRow } from '../../lib/api';
 import { useToast } from '../../state/ToastContext';
 import { useAuth } from '../../state/AuthContext';
+import { useCapabilities } from '../../state/CapabilityContext';
 
 /**
  * Accounts.
@@ -20,6 +21,7 @@ export function AdminUsers() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [plan, setPlan] = useState<'all' | 'free' | 'pro'>('all');
+  const caps = useCapabilities();
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,16 +111,18 @@ export function AdminUsers() {
                 className={`${inputClass} h-9 w-56 pl-8 text-[12.5px]`}
               />
             </div>
-            <select
-              value={plan}
-              onChange={(event) => setPlan(event.target.value as 'all' | 'free' | 'pro')}
-              aria-label="Filter by plan"
-              className={`${inputClass} h-9 w-28 text-[12.5px]`}
-            >
-              <option value="all">All plans</option>
-              <option value="free">Free</option>
-              <option value="pro">Pro</option>
-            </select>
+            {caps.showBilling ? (
+              <select
+                value={plan}
+                onChange={(event) => setPlan(event.target.value as 'all' | 'free' | 'pro')}
+                aria-label="Filter by plan"
+                className={`${inputClass} h-9 w-28 text-[12.5px]`}
+              >
+                <option value="all">All plans</option>
+                <option value="free">Free</option>
+                <option value="pro">Pro</option>
+              </select>
+            ) : null}
           </div>
         }
       >
@@ -289,16 +293,20 @@ export function AdminUsers() {
           </Field>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
-            <select
-              value={draft.plan}
-              onChange={(event) => setDraft({ ...draft, plan: event.target.value as 'free' | 'pro' })}
-              className="h-9 rounded-md border border-line bg-surface px-2 text-[12.5px]"
-            >
-              <option value="free">Free plan</option>
-              <option value="pro">Pro plan</option>
-            </select>
-          </label>
+          {/* A plan picker on an installation with one tier is a lie in a
+              dropdown. It only appears when there is something to grant. */}
+          {caps.showBilling ? (
+            <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
+              <select
+                value={draft.plan}
+                onChange={(event) => setDraft({ ...draft, plan: event.target.value as 'free' | 'pro' })}
+                className="h-9 rounded-md border border-line bg-surface px-2 text-[12.5px]"
+              >
+                <option value="free">Free plan</option>
+                <option value="pro">Pro plan</option>
+              </select>
+            </label>
+          ) : null}
           <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
             <input
               type="checkbox"

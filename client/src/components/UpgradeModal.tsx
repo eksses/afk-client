@@ -10,16 +10,22 @@ interface Props {
   open: boolean;
   plans: PlanCard[];
   billingEnabled: boolean;
+  /** Server-side permission for the free-upgrade demo path. Off by default. */
+  demoAllowed?: boolean;
   onClose(): void;
   onActivated(): void;
 }
 
 /**
  * Plan comparison and upgrade. One dialog, no fake urgency, no countdowns.
- * Works without Stripe keys: the demo path activates Pro locally so the whole
- * flow can be tested on a phone before billing goes live.
+ *
+ * With no payment provider this installation has one tier and this dialog has
+ * nothing to sell, so it does not render at all. The old behaviour — a "demo"
+ * button that activated Pro for free — turned the paid plan into the default one
+ * on every self-hosted server. That path now requires AFK_ALLOW_DEMO=1 on the
+ * server, and the button only appears when the server says it is allowed.
  */
-export function UpgradeModal({ open, plans, billingEnabled, onClose, onActivated }: Props) {
+export function UpgradeModal({ open, plans, billingEnabled, demoAllowed = false, onClose, onActivated }: Props) {
   const { user, setUser } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState<'checkout' | 'license' | 'demo' | null>(null);
@@ -42,7 +48,8 @@ export function UpgradeModal({ open, plans, billingEnabled, onClose, onActivated
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  // Nothing for sale: do not show a price list with no way to buy any of it.
+  if (!open || (!billingEnabled && !demoAllowed)) return null;
 
   const startCheckout = async () => {
     setBusy('checkout');
@@ -195,11 +202,11 @@ export function UpgradeModal({ open, plans, billingEnabled, onClose, onActivated
 
         {error ? <p className="mt-3 text-[12.5px] text-stop">{error}</p> : null}
 
-        {!billingEnabled ? (
+        {!billingEnabled && demoAllowed ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2">
             <p className="flex items-center gap-1.5 text-[12px] text-muted">
               {busy === 'demo' ? <Loader2 size={13} className="animate-spin" /> : null}
-              This server has no payment keys yet, so Pro can be switched on for testing.
+              Demo server: this switches Pro on without a payment, for testing only.
             </p>
             <Button size="sm" variant="secondary" onClick={activateDemo} loading={busy === 'demo'} disabled={user?.isPro}>
               Enable Pro for testing

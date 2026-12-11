@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Gauge, KeyRound, LayoutDashboard, Mail, Megaphone, Settings2, Users2 } from 'lucide-react';
+import { Gauge, KeyRound, LayoutDashboard, Mail, Megaphone, Settings2, ShieldAlert, Users2 } from 'lucide-react';
 import { PageHeader } from '../components/AppShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminUsers } from '../components/admin/AdminUsers';
@@ -11,6 +11,7 @@ import { AdminAccount } from '../components/admin/AdminAccount';
 import { AdminAudit } from '../components/admin/AdminAudit';
 import { useAuth } from '../state/AuthContext';
 import { useSite } from '../state/SiteContext';
+import { useCapabilities } from '../state/CapabilityContext';
 
 /**
  * Admin panel.
@@ -36,6 +37,7 @@ type TabId = (typeof TABS)[number]['id'];
 export function Admin() {
   const { user } = useAuth();
   const { site } = useSite();
+  const caps = useCapabilities();
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
   const initial = useMemo<TabId>(
@@ -61,12 +63,35 @@ export function Admin() {
     );
   }
 
+  // What this account may actually touch. Each tab is listed here so the panel
+  // reads as "these are your powers", not "here is everything, some of it magic".
+  const powers = [
+    caps.canManageUsers && 'accounts and roles',
+    caps.canManageServer && 'installation settings',
+    caps.canManageSponsors && 'sponsors',
+    caps.canConfigureEmail && 'email',
+    caps.canReadAudit && 'the activity log'
+  ].filter(Boolean) as string[];
+
   return (
     <>
       <PageHeader
         title="Admin"
-        subtitle={`${site.appName} · accounts, email, sponsors and the health of this installation.`}
+        subtitle={`${site.appName} · signed in as ${caps.roleLabel.toLowerCase()}. You manage ${powers.join(', ')}.`}
       />
+      {site.defaultAdminPassword ? (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-stop/30 bg-stop-soft px-3 py-2.5 text-[12.5px] leading-snug text-stop">
+          <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+          <span>
+            <span className="font-medium">Still on the installer's password. </span>
+            The install log on this machine shows it in plain text. Change it under{' '}
+            <button type="button" onClick={() => goTo('account')} className="font-medium underline underline-offset-2">
+              Your account
+            </button>
+            .
+          </span>
+        </div>
+      ) : null}
 
       <nav aria-label="Admin sections" className="mb-4 -mx-1 overflow-x-auto">
         <ul className="flex min-w-max gap-1 px-1">

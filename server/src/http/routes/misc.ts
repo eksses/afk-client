@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { requireUser, type AppEnv } from '../middleware.js';
+import { optionalUser, requireUser, type AppEnv } from '../middleware.js';
 import { getServices } from '../context.js';
 import { quotaFor } from '../../services/quota.js';
 import { parseServerAddress } from '../../lib/validateAddress.js';
 import { liveUnits, pickUnit, readAds, readSite } from '../../services/siteConfig.js';
 import { readSmtp, sendMail } from '../../services/mailer.js';
+import { usesDefaultCredentials } from '../../services/adminBootstrap.js';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -141,7 +142,7 @@ miscRoutes.get('/config', async (c) => {
   });
 });
 
-miscRoutes.get('/site', async (c) => {
+miscRoutes.get('/site', optionalUser(), async (c) => {
   const { db } = getServices();
   const [site, ads] = await Promise.all([readSite(db), readAds(db)]);
   const plan = c.get('plan') ?? 'free';
@@ -163,7 +164,16 @@ miscRoutes.get('/site', async (c) => {
     sponsor: { sidebar, inline },
     // Used by the Settings page to explain where mail comes from, never the password.
     emailConfigured: Boolean(smtp?.enabled && smtp?.host && smtp?.fromEmail),
-    advertiseWith: ads.contactEmail || site.supportEmail || null
+    advertiseWith: ads.contactEmail || site.supportEmail || null,
+    // Whether a paid tier exists at all. The shell hides every reference to
+    // upgrading when it does not, so a self-hosted install reads as one product.
+    billingEnabled: config.billing.enabled,
+    // Only ever true when the operator set AFK_ALLOW_DEMO=1. The client uses it
+    // to decide whether a "switch Pro on for testing" control exists at all.
+    demoBilling: config.billing.allowDemo && !config.billing.enabled,
+    // True while the bootstrap admin still uses the password from the installer.
+    // Shown as a banner; never returned with the password itself.
+    defaultAdminPassword: c.get('user')?.isAdmin ? await usesDefaultCredentials(db) : false
   });
 });
 
@@ -202,7 +212,7 @@ miscRoutes.get('/status', async (c) => {
         }
       ]
     },
-    billingEnabled: Boolean(config.stripe.secretKey)
+    billingEnabled: config.billing.enabled
   });
 });
 

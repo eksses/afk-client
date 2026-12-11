@@ -17,6 +17,7 @@ import { crossCheckPermissions, scanPluginCode } from '../plugins/scanner.js';
 import { validateConfig, withConfigDefaults } from '../plugins/manifest.js';
 import { sanitizeNodes } from '../plugins/uiSchema.js';
 import { loadOfficialPlugins } from '../plugins/registry.js';
+import { config } from '../config.js';
 import { PluginSandbox } from '../plugins/sandbox.js';
 
 let passed = 0;
@@ -300,4 +301,19 @@ await checkAsync('a bundled plugin chats and draws a panel', async () => {
   await sandbox.disable();
 });
 
+/**
+ * The plan rules, which are the difference between "self-hosted" and "someone
+ * else's paid product" on the same codebase.
+ *
+ * These read the config object directly because they are about the *decision*,
+ * not the route: a server with no Stripe keys must not offer a paid tier, and
+ * must not hand one out for free either.
+ */
+console.log('\nPlans are only real when they can be bought');
+check('no payment provider means no paid tier', () => {
+  assert.equal(config.billing.enabled, false);
+});
+check('the free-upgrade demo path is off unless asked for', () => {
+  assert.equal(config.billing.allowDemo, false);
+});
 console.log(`\n${passed} checks passed${process.exitCode ? ' (with failures)' : ''}\n`);

@@ -35,9 +35,9 @@ import {
   Toggle,
   inputClass
 } from '../components/ui';
-import { useAuth } from '../state/AuthContext';
 import { useLive } from '../state/LiveContext';
 import { useToast } from '../state/ToastContext';
+import { useCapabilities } from '../state/CapabilityContext';
 import { api, type BotInput } from '../lib/api';
 import type { AfkPreset, Bot, ChatLine } from '../lib/types';
 import { durationSince, statusCopy } from '../lib/format';
@@ -54,8 +54,8 @@ export function BotConsole() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { subscribe } = useLive();
-  const { user } = useAuth();
   const { site } = useSite();
+  const caps = useCapabilities();
   const toast = useToast();
 
   const [bot, setBot] = useState<Bot | null>(null);
@@ -370,7 +370,7 @@ export function BotConsole() {
 
           {site.adsEnabled || site.advertiseWith ? (
             <SponsorSlot variant="inline" />
-          ) : !user?.isPro ? (
+          ) : caps.showSponsors && !caps.isPaid ? (
             <AdSlot
               variant="inline"
               title="Sponsor slot"

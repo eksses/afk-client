@@ -28,6 +28,9 @@ export async function ensureAdminAccount(db: Database): Promise<AdminBootstrapRe
   const admins = await store.users.countAdmins();
 
   if (admins > 0) {
+    // An existing install is left alone: no account is created, no password is
+    // reset. The flag is read, not recomputed, so a changed password stays
+    // changed across restarts.
     const flag = await store.admin?.settings.get(DEFAULT_ADMIN_FLAG);
     return { created: false, usingDefaultCredentials: flag === '1', email: config.admin.email };
   }
@@ -58,8 +61,11 @@ export async function ensureAdminAccount(db: Database): Promise<AdminBootstrapRe
     await store.users.setAdmin(user.id, true);
   }
 
-  const isDefault = password === 'admin';
-  if (isDefault) await store.admin?.settings.set(DEFAULT_ADMIN_FLAG, '1');
+  // The bootstrap password is a known password: it was typed into an installer,
+  // may sit in a shell history, and `admin`/`admin` was the old default. A fresh
+  // install should nag until it has been changed, whether the installer generated
+  // the password or a person chose it.
+  await store.admin?.settings.set(DEFAULT_ADMIN_FLAG, '1');
   await store.admin?.settings.set(BOOTSTRAP_DONE, new Date().toISOString());
   await store.admin?.audit.append({
     id: newId(),
@@ -70,7 +76,7 @@ export async function ensureAdminAccount(db: Database): Promise<AdminBootstrapRe
     detail: 'First administrator created on boot'
   });
 
-  return { created: true, usingDefaultCredentials: isDefault, email: user.email, username };
+  return { created: true, usingDefaultCredentials: true, email: user.email, username };
 }
 
 /** True while the bootstrap password is still in use. */

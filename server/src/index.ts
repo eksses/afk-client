@@ -43,7 +43,9 @@ async function main(): Promise<void> {
     if (bootstrap.created) {
       console.log(`[admin] Created administrator account ${bootstrap.email}`);
       if (bootstrap.usingDefaultCredentials) {
-        console.log(`[admin] Sign in as ${bootstrap.username ?? 'admin'} / admin, then change the password in Admin.`);
+        // Never print the password: on a generated one it is only in the
+        // installer's output, and on a typed one it is the operator's business.
+        console.log(`[admin] Sign in as ${bootstrap.username ?? 'admin'} with the installer's password, then change it in Admin.`);
       }
     }
   } catch (error) {

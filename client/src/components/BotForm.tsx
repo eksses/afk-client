@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, Server, Smartphone, Wifi, X 
 import { api, type BotInput } from '../lib/api';
 import type { AfkPreset, Bot } from '../lib/types';
 import { Button, Field, Segmented, Toggle, inputClass } from './ui';
+import { useCapabilities } from '../state/CapabilityContext';
 
 interface Props {
   bot?: Bot | null;
@@ -40,6 +41,7 @@ const STEPS = ['Server', 'Bot account', 'Where it runs'] as const;
  * everything technical lives in "More options".
  */
 export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }: Props) {
+  const caps = useCapabilities();
   const editing = Boolean(bot);
   const [step, setStep] = useState(0);
 
@@ -347,7 +349,9 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
             label="Where should it run?"
             hint={
               runMode === 'cloud'
-                ? 'Runs on our server, free for 6 hours a day, unlimited with Pro.'
+                ? caps.showBilling
+                  ? 'Runs on our server, free for 6 hours a day, unlimited with Pro.'
+                  : 'Runs on this server, inside your daily allowance.'
                 : 'Free and unlimited. The bot stays in game while this device is on.'
             }
           >
@@ -548,7 +552,15 @@ export function BotForm({ bot, initial, submitting, error, onSubmit, onCancel }:
               description="Waits a little longer each try, up to one minute."
             />
 
-            <Field label="SOCKS5 proxy" htmlFor="bot-proxy" hint="Pro feature. Route this bot through another IP address.">
+            <Field
+              label="SOCKS5 proxy"
+              htmlFor="bot-proxy"
+              hint={
+                caps.showBilling
+                  ? 'Pro feature. Route this bot through another IP address.'
+                  : 'Route this bot through another IP address.'
+              }
+            >
               <input
                 id="bot-proxy"
                 className={inputClass}
