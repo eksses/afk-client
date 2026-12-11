@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/AppShell';
 import { UpgradeModal } from '../components/UpgradeModal';
+import { useCapabilities } from '../state/CapabilityContext';
 import { Button, Card, SectionTitle } from '../components/ui';
 import { AdSlot } from '../components/AdSlot';
 import { useAuth } from '../state/AuthContext';
@@ -24,7 +25,8 @@ import type { PlanCard, Quota, ServerStatus } from '../lib/types';
 import { formatMinutes } from '../lib/format';
 
 export function Hosting() {
-  const { user, billingEnabled, refresh } = useAuth();
+  const { billingEnabled, refresh } = useAuth();
+  const caps = useCapabilities();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
 
@@ -67,15 +69,19 @@ export function Hosting() {
     <>
       <PageHeader
         title="Hosting & plan"
-        subtitle="Where your bots run, how much cloud time is left, and what Pro adds."
+        subtitle={
+          caps.showBilling
+            ? 'Where your bots run, how much cloud time is left, and what Pro adds.'
+            : 'Where your bots run and how much cloud time is left.'
+        }
         action={
-          user?.isPro ? (
+          !caps.showBilling ? null : caps.isPaid ? (
             <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-live/25 bg-live-soft px-3 text-[12.5px] font-medium text-live">
               <ShieldCheck size={14} /> Pro active
             </span>
           ) : (
             <Button variant="primary" onClick={() => setUpgradeOpen(true)}>
-              {billingEnabled ? 'Upgrade to Pro' : 'See Pro'}
+              Upgrade to Pro
             </Button>
           )
         }
@@ -122,7 +128,7 @@ export function Hosting() {
                   <Cloud size={16} /> Keep online 24/7
                 </h2>
                 <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-soft">
-                  {user?.isPro ? 'Pro' : '1 free slot'}
+                  {caps.showBilling ? (caps.isPaid ? 'Pro' : '1 free slot') : 'Included'}
                 </span>
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-muted">
@@ -186,7 +192,7 @@ export function Hosting() {
             </div>
           </Card>
 
-          {!user?.isPro ? (
+          {caps.showSponsors && !caps.isPaid ? (
             <AdSlot
               variant="inline"
               title="Sponsor slot"
@@ -196,14 +202,15 @@ export function Hosting() {
             />
           ) : null}
 
+          {caps.showBilling ? (
           <Card className="p-4">
             <SectionTitle
               title="Plans"
-              hint={billingEnabled ? 'Billing runs through Stripe. Cancel any time.' : 'Payments are not configured on this server yet.'}
+              hint="Billing runs through Stripe. Cancel any time."
             />
             <div className="grid gap-3 md:grid-cols-2">
               {plans.map((plan) => {
-                const current = (plan.id === 'pro' && user?.isPro) || (plan.id === 'free' && !user?.isPro);
+                const current = (plan.id === 'pro' && caps.isPaid) || (plan.id === 'free' && !caps.isPaid);
                 return (
                   <div key={plan.id} className={`rounded-xl border p-4 ${plan.id === 'pro' ? 'border-brand/40' : 'border-line'}`}>
                     <div className="flex items-center justify-between">
@@ -224,7 +231,7 @@ export function Hosting() {
                         </li>
                       ))}
                     </ul>
-                    {plan.id === 'pro' && !user?.isPro ? (
+                    {plan.id === 'pro' && !caps.isPaid ? (
                       <Button variant="primary" className="mt-3 w-full" onClick={() => setUpgradeOpen(true)}>
                         Get Pro
                       </Button>
@@ -234,19 +241,23 @@ export function Hosting() {
               })}
             </div>
           </Card>
+          ) : null}
 
-          <div className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-3 text-[12.5px] text-muted">
-            <KeyRound size={14} className="mt-0.5 shrink-0" />
-            <p>
-              Bought Pro from the desktop app? Open the plan dialog and enter your license key. Keys look like
-              AFK-7K2M-9QX4-PL8T and work on up to three devices.
-            </p>
-          </div>
+          {caps.showBilling ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-3 text-[12.5px] text-muted">
+              <KeyRound size={14} className="mt-0.5 shrink-0" />
+              <p>
+                Bought Pro from the desktop app? Open the plan dialog and enter your license key. Keys look like
+                AFK-7K2M-9QX4-PL8T and work on up to three devices.
+              </p>
+            </div>
+          ) : null}
         </div>
       )}
 
       <UpgradeModal
         open={upgradeOpen}
+        demoAllowed={caps.canUseDemoUpgrade}
         plans={plans}
         billingEnabled={billingEnabled}
         onClose={() => setUpgradeOpen(false)}

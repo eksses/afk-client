@@ -3,11 +3,12 @@ import { Plus, RefreshCw, Server, WifiOff } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
 import { SponsorSlot } from '../components/SponsorSlot';
 import { useSite } from '../state/SiteContext';
+import { useCapabilities } from '../state/CapabilityContext';
 import { BotCard } from '../components/BotCard';
 import { BotForm } from '../components/BotForm';
 import { BotCardSkeleton, Button, Card, EmptyState } from '../components/ui';
 import { PageHeader } from '../components/AppShell';
-import { useAuth } from '../state/AuthContext';
+
 import { useLive } from '../state/LiveContext';
 import { useToast } from '../state/ToastContext';
 import { api, type BotInput } from '../lib/api';
@@ -15,8 +16,8 @@ import type { Bot, Quota } from '../lib/types';
 import { durationSince, formatMinutes } from '../lib/format';
 
 export function Dashboard() {
-  const { user } = useAuth();
   const { site } = useSite();
+  const caps = useCapabilities();
   const { subscribe, connected } = useLive();
   const toast = useToast();
 
@@ -153,7 +154,7 @@ export function Dashboard() {
         <div className="mb-4">
           <SponsorSlot variant="inline" />
         </div>
-      ) : user?.isPro ? null : (
+      ) : caps.showSponsors && !caps.isPaid ? (
         <div className="mb-4">
           <AdSlot
             variant="inline"
@@ -163,7 +164,7 @@ export function Dashboard() {
             href="#/hosting"
           />
         </div>
-      )}
+      ) : null}
 
       {quota && !quota.unlimited ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1.5 rounded-lg border border-line bg-surface px-4 py-3 text-[12.5px] text-muted">
@@ -180,9 +181,11 @@ export function Dashboard() {
           {cloudBot && (cloudBot.live?.status ?? cloudBot.status) === 'online' ? (
             <span>Cloud session: {durationSince(cloudBot.live?.sessionStartedAt ?? null)}</span>
           ) : null}
-          <a href="#/hosting" className="ml-auto font-medium text-brand hover:underline">
-            Upgrade
-          </a>
+          {caps.showBilling ? (
+            <a href="#/hosting" className="ml-auto font-medium text-brand hover:underline">
+              Upgrade
+            </a>
+          ) : null}
         </div>
       ) : null}
 

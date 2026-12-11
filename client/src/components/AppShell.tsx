@@ -22,6 +22,7 @@ import { AdSlot } from './AdSlot';
 import { SponsorSlot } from './SponsorSlot';
 import { useSite } from '../state/SiteContext';
 import { planLabel } from '../lib/format';
+import { useCapabilities } from '../state/CapabilityContext';
 
 const NAV = [
   { to: '/', label: 'My bots', icon: Boxes, end: true },
@@ -51,7 +52,12 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { connected } = useLive();
   const { site } = useSite();
-  const nav = user?.isAdmin ? [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert }] : NAV;
+  const caps = useCapabilities();
+  // One list, derived once. Admin is appended only when the account can open it;
+  // the route guard and the server agree with this, so the interface never
+  // advertises a door that will not open.
+  const nav = caps.isAdmin ? [...NAV, { to: '/admin', label: 'Admin', icon: ShieldAlert }] : NAV;
+  const mobileNav = nav.slice(0, 4);
   const { theme, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -108,7 +114,7 @@ export function AppShell() {
           <div className="px-3 pb-3">
             <SponsorSlot variant="sidebar" />
           </div>
-        ) : !user?.isPro ? (
+        ) : caps.showSponsors && !caps.isPaid ? (
           <div className="px-3 pb-3">
             <AdSlot
               title="Gaming sponsor slot"
@@ -127,8 +133,8 @@ export function AppShell() {
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-[13px] font-medium text-ink">{user?.displayName}</p>
               <p className="flex items-center gap-1 text-[11.5px] text-muted">
-                {user?.isPro ? <ShieldCheck size={12} className="text-live" aria-hidden /> : null}
-                {planLabel(user?.plan ?? 'free')} plan
+                {caps.isAdmin ? <ShieldCheck size={12} className="text-live" aria-hidden /> : null}
+                {caps.showBilling ? `${planLabel(user?.plan ?? 'free')} plan` : caps.roleLabel}
               </p>
             </div>
             <button
@@ -225,7 +231,7 @@ export function AppShell() {
             <div className="mt-auto space-y-2">
               {site.adsEnabled || site.advertiseWith ? (
                 <SponsorSlot variant="sidebar" />
-              ) : !user?.isPro ? (
+              ) : caps.showSponsors && !caps.isPaid ? (
                 <AdSlot variant="inline" />
               ) : null}
               <button
@@ -244,6 +250,18 @@ export function AppShell() {
       ) : null}
 
       <main id="main" className="mx-auto w-full max-w-[1180px] px-4 pb-28 md:pb-12 md:pl-[17.5rem] md:pr-6">
+        {site.defaultAdminPassword && caps.isAdmin ? (
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-stop/30 bg-stop-soft px-3 py-2.5 text-[12.5px] leading-snug text-stop">
+            <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+            <span>
+              <span className="font-medium">This account still uses the installer's password. </span>
+              Anyone who read the install log knows it.{' '}
+              <NavLink to="/admin?tab=account" className="font-medium underline underline-offset-2">
+                Change it now
+              </NavLink>
+            </span>
+          </div>
+        ) : null}
         {site.maintenance.active && !user?.isAdmin ? (
           <div className="mt-3 flex items-start gap-2 rounded-lg border border-wait/30 bg-wait-soft px-3 py-2.5 text-[12.5px] leading-snug text-wait">
             <Wrench size={14} className="mt-0.5 shrink-0" aria-hidden />
@@ -256,12 +274,15 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      {/* Mobile bottom navigation: 4 tabs, 44px targets */}
+      {/* Mobile bottom navigation: four tabs plus Admin when allowed, 44px targets.
+          The column count comes from the list itself; a fixed `grid-cols-4` with
+          five items used to drop Admin off the edge of the bar. */}
       <nav
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface md:hidden"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface md:hidden"
+        style={{ gridTemplateColumns: `repeat(${mobileNav.length}, minmax(0, 1fr))` }}
         aria-label="Main"
       >
-        {NAV.map((item) => (
+        {mobileNav.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

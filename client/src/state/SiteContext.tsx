@@ -19,7 +19,13 @@ const FALLBACK: SiteInfo = {
   adsense: null,
   sponsor: { sidebar: null, inline: null },
   emailConfigured: false,
-  advertiseWith: null
+  advertiseWith: null,
+  // Until the server says otherwise, assume the honest default for a
+  // self-hosted box: one tier, nothing to buy. A missing field must never
+  // resurrect an upgrade prompt.
+  billingEnabled: false,
+  demoBilling: false,
+  defaultAdminPassword: false
 };
 
 interface SiteValue {

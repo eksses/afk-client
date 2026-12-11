@@ -70,6 +70,26 @@ export const config = {
     priceId: env.STRIPE_PRICE_PRO_MONTHLY?.trim() || null
   },
 
+  /**
+   * Is there a paid tier on this installation at all?
+   *
+   * A self-hosted server has no Stripe keys, and the old behaviour was to fall
+   * back to a "demo" that upgraded anyone to Pro for free on request. That is
+   * not a demo, it is a hole: the plan everyone could take was the paid one, and
+   * the only guard was a payment integration being absent.
+   *
+   * So: a plan exists only when it can be bought. With no Stripe keys this is a
+   * single-tier install — every Pro feature is simply on, in `singleTier` mode,
+   * and nothing in the interface talks about upgrading.
+   *
+   * Set AFK_ALLOW_DEMO=1 to restore the always-available upgrade for a real
+   * demo box. It is opt-in and it is loud in the log, because it hands out Pro.
+   */
+  billing: {
+    enabled: Boolean(env.STRIPE_SECRET_KEY?.trim() && env.STRIPE_PRICE_PRO_MONTHLY?.trim()),
+    allowDemo: ['1', 'true', 'yes', 'on'].includes((env.AFK_ALLOW_DEMO ?? '').toLowerCase())
+  },
+
   discordAlertWebhook: env.DISCORD_ALERT_WEBHOOK?.trim() || null,
 
   engine: {

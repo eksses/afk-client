@@ -14,7 +14,10 @@ export const billingRoutes = new Hono<AppEnv>();
 /** Which plans exist and what they cost. The UI renders this table directly. */
 billingRoutes.get('/plans', (c) => {
   return c.json({
-    billingEnabled: Boolean(config.stripe.secretKey),
+    billingEnabled: config.billing.enabled,
+    // No payments configured means no paid tier, not a free one hiding behind a
+    // button. The interface renders one card and drops the word "upgrade".
+    singleTier: !config.billing.enabled,
     plans: [
       {
         id: 'free',
@@ -45,7 +48,10 @@ billingRoutes.get('/plans', (c) => {
           'Cloud chat history kept for 30 days'
         ]
       }
-    ]
+    // A plan appears only if there is a way to obtain it: paid, or an operator
+    // who explicitly allowed the demo upgrade. Otherwise the page lists a tier
+    // nobody can have.
+    ].filter((plan) => plan.id === 'free' || config.billing.enabled || config.billing.allowDemo)
   });
 });
 
@@ -66,6 +72,12 @@ billingRoutes.post('/checkout', requireUser(), async (c) => {
   const provider = z
     .object({ provider: z.enum(['stripe', 'lemonsqueezy']).optional() })
     .parse(body ?? {}).provider ?? 'stripe';
+
+  // Nothing can be bought here. Saying so is better than a demo checkout that
+  // only looks like a payment.
+  if (!config.billing.enabled && !config.billing.allowDemo) {
+    return c.json({ error: 'This server does not sell plans. Every feature is already on.' }, 404);
+  }
 
   if (config.stripe.secretKey && config.stripe.priceId) {
     const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
@@ -99,10 +111,19 @@ billingRoutes.post('/checkout', requireUser(), async (c) => {
   });
 });
 
-/** Demo-only: activates Pro without Stripe. Disabled when Stripe keys exist. */
+/**
+ * The free upgrade, kept for demo boxes only.
+ *
+ * It used to be the fallback whenever Stripe was not configured, which meant
+ * every self-hosted install shipped an endpoint that hands out the paid plan on
+ * request. Now it needs AFK_ALLOW_DEMO=1 and a server that is not selling plans.
+ */
 billingRoutes.post('/demo-activate', requireUser(), async (c) => {
-  if (config.stripe.secretKey) {
+  if (config.billing.enabled) {
     return c.json({ error: 'Real billing is enabled on this server.' }, 403);
+  }
+  if (!config.billing.allowDemo) {
+    return c.json({ error: 'This server has no paid plans.' }, 404);
   }
   const { store } = getServices().db;
   const user = c.get('user');

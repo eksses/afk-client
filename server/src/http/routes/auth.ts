@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { hashPassword, newId, signToken, verifyPassword } from '../../lib/tokens.js';
 import { toPublicUser, requireUser, type AppEnv } from '../middleware.js';
+import { clearDefaultCredentialsFlag } from '../../services/adminBootstrap.js';
 import { getServices } from '../context.js';
 import { readSite } from '../../services/siteConfig.js';
 import { sendMail } from '../../services/mailer.js';
@@ -124,6 +125,10 @@ authRoutes.patch('/me', requireUser(), async (c) => {
       return c.json({ error: 'Your current password is not correct.' }, 400);
     }
     await store.users.setPassword(user.id, hashPassword(parsed.data.newPassword));
+    // The nag in the shell is driven by this flag. Changing the password from
+    // the ordinary Settings screen has to clear it too, or the banner stays up
+    // for an admin who has already done what it asked.
+    if (user.isAdmin) await clearDefaultCredentialsFlag(getServices().db);
   }
 
   const updated = await store.users.findById(user.id);
@@ -137,7 +142,7 @@ authRoutes.get('/server-info', async (c) => {
   return c.json({
     mode: db.store.info.mode,
     db: db.store.info,
-    billingEnabled: Boolean(config.stripe.secretKey),
+    billingEnabled: config.billing.enabled,
     version: '1.0.0',
     appName: site.appName,
     allowSignups: site.allowSignups,

@@ -41,6 +41,8 @@ export function SponsorSlot({
     return () => window.clearTimeout(timer);
   }, [variant, unit]);
 
+  // No paid tier means nobody can pay the sponsor away, so the slot is not
+  // shown at all: an ad with no escape is worse than no ad.
   const isPro = user?.isPro ?? false;
   if (isPro && unit?.audience === 'free') return null;
   if (!visible || dismissed) return null;
