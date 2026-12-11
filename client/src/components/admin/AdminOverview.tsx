@@ -218,6 +218,9 @@ export function describeAction(action: string): string {
     'ads.update': 'Sponsor settings saved',
     'ads.enquiry': 'Sponsorship enquiry',
     'site.settings': 'Installation settings saved',
+    'license.issue': 'Pro key issued',
+    'license.revoke': 'Pro key cancelled',
+    'plan.grant': 'Pro granted by hand',
     'maintenance.prune': 'Maintenance run'
   };
   return map[action] ?? action.replace(/[._]/g, ' ');

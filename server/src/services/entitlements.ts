@@ -7,7 +7,7 @@ import type { Plan } from '../types.js';
  *
  * One question decides everything: does this server sell a plan?
  *
- *   - Selling (Stripe configured): free and paid are different products. The
+ *   - Selling (the owner turned it on): free and paid are different products. The
  *     free tier is a real free tier — it works, it is not a trial — and the
  *     admin's numbers in Site settings are enforced exactly as written. That is
  *     the hosted case, and also a self-hoster who wants to run the same business.
@@ -42,7 +42,10 @@ export interface Entitlements {
 }
 
 export function entitlements(site?: SiteConfig): Entitlements {
-  const selling = config.billing.enabled;
+  // The owner's setting decides, defaulting to the environment for a server
+  // that has not been touched since installing. Money is manual here, so there
+  // is no payment provider to infer this from.
+  const selling = site?.selling ?? config.billing.sellingDefault;
 
   return {
     mode: selling ? 'hosted' : 'single-tier',

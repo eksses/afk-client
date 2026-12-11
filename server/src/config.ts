@@ -64,29 +64,25 @@ export const config = {
   databaseUrl: env.DATABASE_URL?.trim() || null,
   mongodbUri: env.MONGODB_URI?.trim() || null,
 
-  stripe: {
-    secretKey: env.STRIPE_SECRET_KEY?.trim() || null,
-    webhookSecret: env.STRIPE_WEBHOOK_SECRET?.trim() || null,
-    priceId: env.STRIPE_PRICE_PRO_MONTHLY?.trim() || null
-  },
-
   /**
-   * Is there a paid tier on this installation at all?
+   * Money is manual on this product. There is no payment provider: a person
+   * pays another person, and the server records the result as a key.
    *
-   * A self-hosted server has no Stripe keys, and the old behaviour was to fall
-   * back to a "demo" that upgraded anyone to Pro for free on request. That is
-   * not a demo, it is a hole: the plan everyone could take was the paid one, and
-   * the only guard was a payment integration being absent.
+   * Two things follow, and they are why the old `stripe` block is gone:
    *
-   * So: a plan exists only when it can be bought. With no Stripe keys this is a
-   * single-tier install — every Pro feature is simply on, in `singleTier` mode,
-   * and nothing in the interface talks about upgrading.
+   *  - "Does this install sell plans?" is an owner's decision, not a side effect
+   *    of which environment variables happen to be set. It lives in the admin
+   *    panel (`site.selling`), which means a self-hoster can turn selling on
+   *    without shell access, and cannot end up half-configured.
+   *  - The free-upgrade demo path is gone with it. It existed to test a checkout
+   *    that no longer exists, and it was an open door for free Pro.
    *
-   * Set AFK_ALLOW_DEMO=1 to restore the always-available upgrade for a real
-   * demo box. It is opt-in and it is loud in the log, because it hands out Pro.
+   * `AFK_ALLOW_DEMO` remains as an escape hatch for a throwaway demo box, and is
+   * off unless somebody types it on purpose.
    */
   billing: {
-    enabled: Boolean(env.STRIPE_SECRET_KEY?.trim() && env.STRIPE_PRICE_PRO_MONTHLY?.trim()),
+    /** Set by the admin panel; kept here so the default is in one place. */
+    sellingDefault: ['1', 'true', 'yes', 'on'].includes((env.AFK_SELLING ?? '').toLowerCase()),
     allowDemo: ['1', 'true', 'yes', 'on'].includes((env.AFK_ALLOW_DEMO ?? '').toLowerCase())
   },
 

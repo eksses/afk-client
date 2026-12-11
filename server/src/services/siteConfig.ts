@@ -51,6 +51,15 @@ export interface SiteConfig {
   defaultPlan: Plan;
   /** Shown on the login screen, optional. */
   loginNote: string;
+  /**
+   * Does this install sell plans, and enforce the free tier?
+   *
+   * The owner's decision, stored here rather than derived from environment
+   * variables, so it can be changed from the admin panel without a restart and
+   * cannot be half-configured. Money is manual: a key issued in the console is
+   * the record of a sale.
+   */
+  selling: boolean;
 }
 
 export const SITE_DEFAULTS: SiteConfig = {
@@ -63,7 +72,8 @@ export const SITE_DEFAULTS: SiteConfig = {
   freeCloudBotSlots: config.quota.freeCloudBotSlots,
   maxLocalBots: config.engine.maxLocalBots,
   defaultPlan: 'free',
-  loginNote: ''
+  loginNote: '',
+  selling: config.billing.sellingDefault
 };
 
 export const AD_DEFAULTS: AdConfig = {

@@ -33,6 +33,39 @@ interface AuditRow {
   created_at: string;
 }
 
+export interface LicenseKeyRecord {
+  key: string;
+  plan: string;
+  note: string | null;
+  issuedBy: string;
+  issuedAt: string;
+  redeemedBy: string | null;
+  redeemedAt: string | null;
+  revokedAt: string | null;
+}
+
+interface LicenseRow {
+  key: string;
+  plan: string;
+  note: string | null;
+  issued_by: string;
+  issued_at: string;
+  redeemed_by: string | null;
+  redeemed_at: string | null;
+  revoked_at: string | null;
+}
+
+const toLicense = (row: LicenseRow): LicenseKeyRecord => ({
+  key: row.key,
+  plan: row.plan,
+  note: row.note,
+  issuedBy: row.issued_by,
+  issuedAt: row.issued_at,
+  redeemedBy: row.redeemed_by,
+  redeemedAt: row.redeemed_at,
+  revokedAt: row.revoked_at
+});
+
 export class AdminStore {
   constructor(private readonly db: SqlDriver) {}
 
@@ -92,4 +125,58 @@ export class AdminStore {
       }));
     }
   };
-}
+
+
+  /**
+   * Issued keys: a sale you can point at.
+   *
+   * `redeem` is the only method that grants anything, and it refuses a key that
+   * was never issued, already used, or revoked. That refusal is the whole point
+   * of the table — the previous code granted Pro to any string shaped like a key.
+   */
+  licenses = {
+    create: async (input: {
+      key: string;
+      plan: string;
+      note: string | null;
+      issuedBy: string;
+    }): Promise<LicenseKeyRecord> => {
+      const issuedAt = new Date().toISOString();
+      await this.db.run(
+        'INSERT INTO license_keys (key, plan, note, issued_by, issued_at) VALUES (?, ?, ?, ?, ?)',
+        [input.key, input.plan, input.note, input.issuedBy, issuedAt]
+      );
+      return { ...input, issuedAt, redeemedBy: null, redeemedAt: null, revokedAt: null };
+    },
+
+    find: async (key: string): Promise<LicenseKeyRecord | null> => {
+      const row = await this.db.get<LicenseRow>('SELECT * FROM license_keys WHERE key = ? LIMIT 1', [key]);
+      return row ? toLicense(row) : null;
+    },
+
+    list: async (limit = 100): Promise<LicenseKeyRecord[]> => {
+      const rows = await this.db.all<LicenseRow>(
+        'SELECT * FROM license_keys ORDER BY issued_at DESC LIMIT ?',
+        [limit]
+      );
+      return rows.map(toLicense);
+    },
+
+    /** Marks redeemed only if it is still unclaimed, so two people cannot race. */
+    redeem: async (key: string, userId: string): Promise<boolean> => {
+      const at = new Date().toISOString();
+      await this.db.run(
+        'UPDATE license_keys SET redeemed_by = ?, redeemed_at = ? WHERE key = ? AND redeemed_by IS NULL AND revoked_at IS NULL',
+        [userId, at, key]
+      );
+      const row = await this.db.get<LicenseRow>('SELECT * FROM license_keys WHERE key = ? LIMIT 1', [key]);
+      return row?.redeemed_by === userId;
+    },
+
+    revoke: async (key: string): Promise<void> => {
+      await this.db.run('UPDATE license_keys SET revoked_at = ? WHERE key = ? AND revoked_at IS NULL', [
+        new Date().toISOString(),
+        key
+      ]);
+    }
+  };}

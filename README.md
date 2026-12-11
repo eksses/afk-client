@@ -236,13 +236,27 @@ Copy `server/.env.example` to `server/.env`. **Nothing is required for local use
 | `ADMIN_PASSWORD` | `admin` | Its password. Change it in the panel. |
 | `ADMIN_NAME` | `Administrator` | Its display name. |
 | `SMTP_HOST` … `SMTP_REPLY_TO` | — | Optional mail settings. The panel wins. |
-| `STRIPE_SECRET_KEY` | — | Turns on real checkout. |
-| `STRIPE_PRICE_PRO_MONTHLY` | — | The Pro price. |
-| `STRIPE_WEBHOOK_SECRET` | — | Checks `POST /api/billing/webhook`. |
+| `AFK_SELLING` | `0` | `1` makes a fresh install sell plans. The admin panel switch wins and needs no restart. |
+| `AFK_ALLOW_DEMO` | `0` | `1` lets the upgrade dialog test the paid path without money. Only applies when selling is off. |
 | `DISCORD_ALERT_WEBHOOK` | — | A second alert channel for Pro users. |
 
 Settings in `ADMIN_*` only decide what gets **created**. An existing account is
 never overwritten, so a redeploy cannot reset your password.
+
+### Selling access
+
+There is no payment provider. Money reaches you however you like — a bank
+transfer, a message, a subscription on another platform — and the server only
+records the result.
+
+Turn on **Product → Sell plans on this server**. Then, per sale, **Product → Issue
+a key**: the key is shown once, you send it to the buyer, and they enter it under
+Upgrade. A key works once; revoking it puts that account back on the free plan.
+To comp someone with no key at all, set their plan on the Accounts tab — that is
+recorded as a grant in the audit log.
+
+With selling off, the paid tier disappears from every client and everyone gets
+the single-tier limits. The switch is instant either way.
 
 ## Keeping it online
 

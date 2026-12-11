@@ -4,6 +4,7 @@ import { config } from '../../config.js';
 import { hashPassword, newId, signToken, verifyPassword } from '../../lib/tokens.js';
 import { toPublicUser, requireUser, type AppEnv } from '../middleware.js';
 import { clearDefaultCredentialsFlag } from '../../services/adminBootstrap.js';
+import { entitlements } from '../../services/entitlements.js';
 import { getServices } from '../context.js';
 import { readSite } from '../../services/siteConfig.js';
 import { sendMail } from '../../services/mailer.js';
@@ -142,7 +143,7 @@ authRoutes.get('/server-info', async (c) => {
   return c.json({
     mode: db.store.info.mode,
     db: db.store.info,
-    billingEnabled: config.billing.enabled,
+    billingEnabled: entitlements(site).selling,
     version: '1.0.0',
     appName: site.appName,
     allowSignups: site.allowSignups,

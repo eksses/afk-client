@@ -189,6 +189,114 @@ async function main() {
   r = await call('/admin/users');
   check('anonymous callers are refused', r.status === 401, `status ${r.status}`);
 
+  // ── Selling access, by hand ─────────────────────────────────────────
+  // There is no payment provider. The whole model is: an administrator issues a
+  // key after the money arrives, the buyer redeems it once, and revoking it ends
+  // the sale. This section is also the regression test for the hole where any
+  // string shaped like a key was accepted as one.
+  r = await call('/billing/checkout', { method: 'POST', headers: staff, body: '{}' });
+  check('there is no checkout to call', r.status === 404, `status ${r.status}`);
+  r = await call('/billing/webhook', { method: 'POST', body: '{}' });
+  check('there is no payment webhook to call', r.status === 404, `status ${r.status}`);
+
+  r = await call('/billing/license/activate', {
+    method: 'POST',
+    headers: staff,
+    body: JSON.stringify({ key: 'AFK-AAAA-AAAA-AAAA' })
+  });
+  check('a key this server never issued is refused', r.status === 400, `status ${r.status}`);
+  r = await call('/auth/me', { headers: staff });
+  check('and it does not upgrade anybody', r.body?.user?.plan === 'free', JSON.stringify(r.body?.user?.plan));
+
+  r = await call('/admin/licenses', {
+    method: 'POST',
+    headers: admin,
+    body: JSON.stringify({ note: `smoke ${Date.now()}`, plan: 'pro' })
+  });
+  check('an admin can issue a key', r.status === 201 && typeof r.body?.key?.key === 'string', `status ${r.status}`);
+  const issued = r.body?.key?.key as string;
+
+  r = await call('/admin/licenses', { headers: admin });
+  check(
+    'the issued key appears in the register',
+    Array.isArray(r.body?.keys) && r.body.keys.some((row: any) => row.key === issued)
+  );
+
+  r = await call('/billing/license/activate', {
+    method: 'POST',
+    headers: staff,
+    body: JSON.stringify({ key: issued })
+  });
+  check('redeeming it grants the plan', r.status === 200 && r.body?.user?.plan === 'pro', `status ${r.status}`);
+
+  r = await call('/billing/license/activate', {
+    method: 'POST',
+    headers: staff,
+    body: JSON.stringify({ key: issued })
+  });
+  check('a key works exactly once', r.status === 409, `status ${r.status}`);
+
+  r = await call('/admin/licenses/revoke', {
+    method: 'POST',
+    headers: admin,
+    body: JSON.stringify({ key: issued })
+  });
+  check('an admin can revoke it', r.status === 200, `status ${r.status}`);
+  r = await call('/auth/me', { headers: staff });
+  check('revoking returns the buyer to the free plan', r.body?.user?.plan === 'free', r.body?.user?.plan);
+
+  r = await call('/billing/license/activate', {
+    method: 'POST',
+    headers: staff,
+    body: JSON.stringify({ key: issued })
+  });
+  check('a revoked key cannot be redeemed', r.status === 400, `status ${r.status}`);
+
+  r = await call('/admin/licenses/grant', {
+    method: 'POST',
+    headers: admin,
+    body: JSON.stringify({ userId: staffId, note: 'smoke grant' })
+  });
+  check('an admin can grant Pro with no key at all', r.status === 200 && r.body?.user?.plan === 'pro');
+  r = await call('/admin/audit?limit=30', { headers: admin });
+  const actions = Array.isArray(r.body?.entries) ? r.body.entries.map((entry: any) => entry.action) : [];
+  check('every sale and grant is in the activity log', ['license.issue', 'license.revoke', 'plan.grant'].every((a) => actions.includes(a)), actions.join(','));
+
+  // The owner's switch, exercised through the API the panel uses. It must be
+  // instant: an install that stops selling cannot keep a tier nobody can buy.
+  r = await call('/admin/settings', { headers: admin });
+  const wasSelling = Boolean(r.body?.settings?.selling);
+  r = await call('/admin/settings', { method: 'PUT', headers: admin, body: JSON.stringify({ selling: true }) });
+  check('an admin can turn selling on', r.status === 200 && r.body?.settings?.selling === true);
+  r = await call('/billing/plans');
+  check(
+    'selling adds the paid plan immediately',
+    r.body?.singleTier === false && (r.body?.plans ?? []).some((plan: any) => plan.id === 'pro')
+  );
+  r = await call('/billing/license/activate', {
+    method: 'POST',
+    headers: staff,
+    body: JSON.stringify({ key: 'AFK-AAAA-AAAA-AAAA' })
+  });
+  check('selling does not make keys forgeable', r.status === 400, `status ${r.status}`);
+
+  r = await call('/admin/settings', { method: 'PUT', headers: admin, body: JSON.stringify({ selling: false }) });
+  check('an admin can turn selling off again', r.status === 200 && r.body?.settings?.selling === false);
+  r = await call('/billing/plans');
+  check(
+    'not selling leaves one tier',
+    r.body?.singleTier === true && (r.body?.plans ?? []).length === 1
+  );
+  r = await call('/billing/quota', { headers: staff });
+  check(
+    'and nothing to withhold on that one tier',
+    r.body?.quota?.unlimited === true,
+    JSON.stringify(r.body?.quota)
+  );
+  if (wasSelling) {
+    await call('/admin/settings', { method: 'PUT', headers: admin, body: JSON.stringify({ selling: true }) });
+  }
+
   if (staffId) await call(`/admin/users/${staffId}`, { method: 'DELETE', headers: admin });
 
   finish();

@@ -46,7 +46,7 @@ export function Hosting() {
       .finally(() => setLoading(false));
   }, []);
 
-  // Returning from a hosted checkout.
+  // Returning from a successful key redemption.
   useEffect(() => {
     if (params.get('upgraded') === '1') {
       void refresh();

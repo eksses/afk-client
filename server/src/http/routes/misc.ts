@@ -168,12 +168,12 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
     advertiseWith: ads.contactEmail || site.supportEmail || null,
     // Whether a paid tier exists at all. The shell hides every reference to
     // upgrading when it does not, so a self-hosted install reads as one product.
-    billingEnabled: config.billing.enabled,
+    billingEnabled: entitlements(site).selling,
     // 'hosted' sells plans and enforces the free tier; 'single-tier' has nothing
     // to sell and enforces nothing. Every client reads this to decide whether to
     // talk about plans at all, so one install can be a business and another can
     // be someone's own server without either lying to its users.
-    installation: entitlements().mode,
+    installation: entitlements(site).mode,
     // The free tier, published so a client can show what it gets before signing
     // up. Numbers only; never another account's usage.
     freeTier: {
@@ -183,7 +183,7 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
     },
     // Only ever true when the operator set AFK_ALLOW_DEMO=1. The client uses it
     // to decide whether a "switch Pro on for testing" control exists at all.
-    demoBilling: config.billing.allowDemo && !config.billing.enabled,
+    demoBilling: config.billing.allowDemo && !entitlements(site).selling,
     // True while the bootstrap admin still uses the password from the installer.
     // Shown as a banner; never returned with the password itself.
     defaultAdminPassword: c.get('user')?.isAdmin ? await usesDefaultCredentials(db) : false
@@ -193,6 +193,7 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
 /** Server health, database mode and runtime facts for the Hosting page. */
 miscRoutes.get('/status', async (c) => {
   const { db, manager, startTime } = getServices();
+  const site = await readSite(db);
   const freeCloudHours = Math.round(config.quota.freeCloudMinutesPerDay / 60);
   return c.json({
     ok: true,
@@ -225,7 +226,7 @@ miscRoutes.get('/status', async (c) => {
         }
       ]
     },
-    billingEnabled: config.billing.enabled
+    billingEnabled: entitlements(site).selling
   });
 });
 
