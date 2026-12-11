@@ -50,16 +50,29 @@ export interface Capabilities {
 
 export interface CapabilityInput {
   user: User | null;
-  /** `site.billingEnabled` — false means one tier, no Pro. */
+  /** `site.billingEnabled` — does a plan exist on this server at all. */
   billingEnabled: boolean;
+  /** 'hosted' enforces the free tier; 'single-tier' gives everything away. */
+  installation?: 'hosted' | 'single-tier';
   /** Paid features are on everywhere when there is no tier to sell. */
   singleTier: boolean;
   /** `site.demoBilling` — the operator opted in to the demo upgrade path. */
   demoAllowed?: boolean;
 }
 
-export function capabilitiesFor({ user, billingEnabled, singleTier, demoAllowed = false }: CapabilityInput): Capabilities {
+export function capabilitiesFor({
+  user,
+  billingEnabled,
+  installation,
+  singleTier,
+  demoAllowed = false
+}: CapabilityInput): Capabilities {
+  // The server's word beats the boolean: a hosted install that has not loaded
+  // its Stripe keys yet is still not a "free for everything" server.
+  const hosted = installation ? installation === 'hosted' : billingEnabled;
   const isAdmin = Boolean(user?.isAdmin);
+  // A hosted install honours the plan. A single-tier install has nothing to
+  // withhold, so every paid feature is simply on for everyone.
   const isPaid = singleTier || Boolean(user?.isPro);
 
   return {
@@ -73,10 +86,10 @@ export function capabilitiesFor({ user, billingEnabled, singleTier, demoAllowed 
     // Both conditions, and the second one is the important one: the server must
     // have said yes. "No payment provider" alone used to mean "anyone can have
     // Pro for free", which is how a self-hosted install shipped a paid tier.
-    canUseDemoUpgrade: !billingEnabled && demoAllowed,
+    canUseDemoUpgrade: !hosted && demoAllowed,
 
-    showBilling: billingEnabled,
-    demoAllowed: !billingEnabled && demoAllowed,
+    showBilling: hosted,
+    demoAllowed: !hosted && demoAllowed,
     isPaid,
     canUsePaidFeatures: isPaid,
     // No tier means no upgrade, so a sponsor card would be an ad with no escape.

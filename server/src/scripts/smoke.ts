@@ -18,6 +18,7 @@ import { validateConfig, withConfigDefaults } from '../plugins/manifest.js';
 import { sanitizeNodes } from '../plugins/uiSchema.js';
 import { loadOfficialPlugins } from '../plugins/registry.js';
 import { config } from '../config.js';
+import { entitlements } from '../services/entitlements.js';
 import { PluginSandbox } from '../plugins/sandbox.js';
 
 let passed = 0;
@@ -309,6 +310,28 @@ await checkAsync('a bundled plugin chats and draws a panel', async () => {
  * not the route: a server with no Stripe keys must not offer a paid tier, and
  * must not hand one out for free either.
  */
+/**
+ * The product model: one codebase, two businesses.
+ *
+ * A hosted install sells plans and enforces the free tier. A single-tier install
+ * sells nothing and withholds nothing. Both run this same file, and the only
+ * difference is whether a plan can be bought.
+ */
+console.log('\nOne codebase, two products');
+check('an install without keys has nothing to sell', () => {
+  assert.equal(entitlements().selling, false);
+  assert.equal(entitlements().mode, 'single-tier');
+});
+check('nothing to sell means nothing to withhold', () => {
+  const limits = entitlements().limits({ freeCloudBotSlots: 1, freeCloudMinutesPerDay: 360, maxLocalBots: 25 });
+  assert.ok(limits.freeCloudBotSlots > 1, 'a paywall nobody can pay must not apply');
+  assert.ok(limits.freeCloudMinutesPerDay >= 1440, 'cloud time must not be capped without a paid tier');
+  assert.equal(limits.maxLocalBots, 25, 'the local cap is a capacity decision and still applies');
+});
+check('a self-hosted admin is not a free user', () => {
+  assert.equal(entitlements().isPro('free'), true);
+});
+
 console.log('\nPlans are only real when they can be bought');
 check('no payment provider means no paid tier', () => {
   assert.equal(config.billing.enabled, false);

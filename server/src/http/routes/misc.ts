@@ -8,6 +8,7 @@ import { parseServerAddress } from '../../lib/validateAddress.js';
 import { liveUnits, pickUnit, readAds, readSite } from '../../services/siteConfig.js';
 import { readSmtp, sendMail } from '../../services/mailer.js';
 import { usesDefaultCredentials } from '../../services/adminBootstrap.js';
+import { entitlements } from '../../services/entitlements.js';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -168,6 +169,18 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
     // Whether a paid tier exists at all. The shell hides every reference to
     // upgrading when it does not, so a self-hosted install reads as one product.
     billingEnabled: config.billing.enabled,
+    // 'hosted' sells plans and enforces the free tier; 'single-tier' has nothing
+    // to sell and enforces nothing. Every client reads this to decide whether to
+    // talk about plans at all, so one install can be a business and another can
+    // be someone's own server without either lying to its users.
+    installation: entitlements().mode,
+    // The free tier, published so a client can show what it gets before signing
+    // up. Numbers only; never another account's usage.
+    freeTier: {
+      cloudBotSlots: site.freeCloudBotSlots,
+      cloudHoursPerDay: Math.round(site.freeCloudMinutesPerDay / 60),
+      localBots: site.maxLocalBots
+    },
     // Only ever true when the operator set AFK_ALLOW_DEMO=1. The client uses it
     // to decide whether a "switch Pro on for testing" control exists at all.
     demoBilling: config.billing.allowDemo && !config.billing.enabled,

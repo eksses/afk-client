@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { entitlements } from './entitlements.js';
 import type { IDataStore } from '../db/repositories.js';
 import type { BotRecord, Plan, QuotaSnapshot } from '../types.js';
 
@@ -21,17 +22,25 @@ export async function quotaFor(
   store: IDataStore,
   userId: string,
   plan: Plan,
-  limits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
+  siteLimits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
 ): Promise<QuotaSnapshot> {
-  const freeSlots = limits.freeCloudBotSlots ?? config.quota.freeCloudBotSlots;
-  const freeMinutes = limits.freeCloudMinutesPerDay ?? config.quota.freeCloudMinutesPerDay;
+  // One place decides whether the free-tier numbers apply at all. On a
+  // single-tier install they do not: there is no upgrade to sell, so there is
+  // nothing to hold back.
+  const effective = entitlements().limits({
+    freeCloudBotSlots: siteLimits.freeCloudBotSlots ?? config.quota.freeCloudBotSlots,
+    freeCloudMinutesPerDay: siteLimits.freeCloudMinutesPerDay ?? config.quota.freeCloudMinutesPerDay,
+    maxLocalBots: config.engine.maxLocalBots
+  });
+  const freeSlots = effective.freeCloudBotSlots;
+  const freeMinutes = effective.freeCloudMinutesPerDay;
   const day = todayKey();
   const [cloudBotsUsed, minutesUsedToday] = await Promise.all([
     store.bots.countByMode(userId, 'cloud'),
     store.usage.minutesOnDay(userId, 'cloud', day)
   ]);
 
-  const unlimited = plan === 'pro';
+  const unlimited = entitlements().isPro(plan);
   return {
     mode: config.dbModeRequested,
     cloudBotSlots: unlimited ? config.quota.proCloudBotSlots : freeSlots,
@@ -54,7 +63,8 @@ export async function checkCanStartBot(
   record: BotRecord,
   limits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
 ): Promise<PlanCheck> {
-  if (user.plan === 'pro') return { allowed: true };
+  // Pro, or an installation with nothing to sell: both mean no ceiling.
+  if (entitlements().isPro(user.plan)) return { allowed: true };
 
   const snapshot = await quotaFor(store, user.id, user.plan, limits);
 

@@ -103,6 +103,14 @@ export interface SiteInfo {
   billingEnabled: boolean;
   /** The operator opted into the free-upgrade demo path (AFK_ALLOW_DEMO=1). */
   demoBilling: boolean;
+  /**
+   * 'hosted' sells plans and enforces the free tier; 'single-tier' gives
+   * everything away. Every screen reads this instead of guessing from a plan
+   * name, so a hosted install and someone's own server are the same code.
+   */
+  installation: 'hosted' | 'single-tier';
+  /** What a new account gets before paying. Numbers only, never usage. */
+  freeTier: { cloudBotSlots: number; cloudHoursPerDay: number; localBots: number };
   /** True while the installer's bootstrap password is still in use (admins only). */
   defaultAdminPassword: boolean;
 }

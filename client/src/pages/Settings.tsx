@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   BellRing,
   Database,
   Download,
@@ -219,6 +220,26 @@ export function Settings() {
             <BellRing size={13} /> Sent at most once every 5 minutes per bot, so a restarting server cannot flood your channel.
           </p>
         </Card>
+
+        {/* The console door, on a phone. The sidebar has it too, but the mobile
+            shell has no sidebar and five icons is already the whole bar. This is
+            the only place a client would ever see a trace of it — and only if
+            they are the administrator. */}
+        {caps.isAdmin ? (
+          <Card className="p-4">
+            <SectionTitle
+              title="Server console"
+              hint="Accounts, quotas, email, sponsors and the health of this installation."
+            />
+            <a
+              href="#/admin"
+              className="flex min-h-[44px] items-center justify-between rounded-lg border border-line px-3 text-sm font-medium text-ink hover:border-line-strong"
+            >
+              Open the console
+              <ArrowRight size={15} className="text-muted" />
+            </a>
+          </Card>
+        ) : null}
 
         <Card className="p-4">
           <SectionTitle title="Account" />
