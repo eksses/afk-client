@@ -20,6 +20,7 @@ cd "$(dirname "$0")/.."
 SCRIPT="./install.sh"
 pass=0
 fail=0
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
 ok()   { pass=$((pass+1)); printf '  ok  %s\n' "$1"; }
 bad()  { fail=$((fail+1)); printf '  FAIL %s\n       %s\n' "$1" "${2:-}"; }
@@ -51,6 +52,55 @@ t "the same version is not newer" 1.1.1 1.1.1 n
 t "1.10.0 is newer than 1.9.0"  1.10.0 1.9.0  y
 t "2.0.0 is newer than 1.99.99" 2.0.0 1.99.99 y
 t "an unknown version never wins" 1.2.0 unknown n
+
+# Pipe mode has no BASH_SOURCE[0] and no adjacent package.json. Its stamped
+# fallback must still be a real version; local checkouts must read their manifest.
+echo
+echo "Installer version in checkout and pipe mode"
+root_version="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -1)"
+fallback_version="$(sed -n 's/^INSTALLER_VERSION="\([^"]*\)"$/\1/p' "$SCRIPT" | head -1)"
+want "pipe fallback is stamped to the app version" "$fallback_version" "$root_version"
+version_helpers="$(sed -n '/^manifest_version()/,/^}/p; /^github_repo_slug()/,/^}/p; /^remote_repo_version()/,/^}/p; /^script_version()/,/^}/p' "$SCRIPT")"
+pipe_version="$(printf '%s\n' \
+  'set -u' \
+  'INSTALL_DIR=/opt/afk-studio' \
+  "INSTALLER_VERSION=$fallback_version" \
+  'REPO_BRANCH=' \
+  'SCRIPT_PATH="${BASH_SOURCE[0]:-}"' \
+  "$version_helpers" \
+  'script_version' | bash -s 2>&1)"
+want "a piped bash script resolves a real version without BASH_SOURCE" "$pipe_version" "$root_version"
+mkdir -p "$tmp/local-source"
+printf '{\n  "name": "fixture",\n  "version": "9.8.7"\n}\n' > "$tmp/local-source/package.json"
+touch "$tmp/local-source/install.sh"
+local_version="$(printf '%s\n' \
+  'set -u' \
+  "INSTALL_DIR=$tmp/not-the-source" \
+  "INSTALLER_VERSION=$fallback_version" \
+  "SCRIPT_PATH=$tmp/local-source/install.sh" \
+  "$version_helpers" \
+  'script_version' | bash -s 2>&1)"
+want "a checkout uses its own package.json version" "$local_version" 9.8.7
+mkdir -p "$tmp/self-installed" "$tmp/mock-bin"
+printf '{\n  "version": "1.0.0"\n}\n' > "$tmp/self-installed/package.json"
+touch "$tmp/self-installed/install.sh"
+cat > "$tmp/mock-bin/curl" <<'MOCK_CURL'
+#!/usr/bin/env bash
+printf '{\n  "version": "8.7.6"\n}\n'
+MOCK_CURL
+chmod +x "$tmp/mock-bin/curl"
+self_version="$(printf '%s\n' \
+  'set -u' \
+  "INSTALL_DIR=$tmp/self-installed" \
+  "INSTALLER_VERSION=$fallback_version" \
+  "SCRIPT_PATH=$tmp/self-installed/install.sh" \
+  'REPO_URL=https://github.com/eksses/afk-client.git' \
+  'REPO_BRANCH=' \
+  "PATH=$tmp/mock-bin:$PATH" \
+  "$version_helpers" \
+  'script_version' | bash -s 2>&1)"
+want "running from the install dir resolves the repository version" "$self_version" 8.7.6
+if grep -q 'BASH_SOURCE\[0\]:-' "$SCRIPT"; then ok "BASH_SOURCE is guarded for pipe mode"; else bad "BASH_SOURCE is guarded for pipe mode"; fi
 
 # ── Fingerprints ──────────────────────────────────────────────────────────
 echo
@@ -85,7 +135,6 @@ fi
 # ── Things that must be read back, never regenerated ──────────────────────
 echo
 echo "Secrets survive an upgrade"
-tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 printf 'JWT_SECRET=aaaa\nENCRYPTION_KEY=bbbb\nADMIN_PASSWORD=cccc\n' > "$tmp/afk-studio.env"
 read_back() { sed -n "s/^$1=//p" "$tmp/afk-studio.env" | tail -1; }
 want "JWT_SECRET is read back"        "$(read_back JWT_SECRET)"       aaaa
@@ -108,6 +157,11 @@ if grep -q 'UPGRADING:-0}" -eq 1' "$SCRIPT"; then ok "there is a distinct upgrad
 if grep -q 'No SQLite file (cloud databases' "$SCRIPT"; then ok "cloud installs get a settings backup too"; else bad "cloud installs get a settings backup too"; fi
 if grep -q 'var/backups/afk-studio' "$SCRIPT"; then ok "the database is copied before an upgrade"; else bad "the database is copied before an upgrade"; fi
 if grep -q 'Refusing to downgrade' "$SCRIPT"; then ok "a downgrade needs --force"; else bad "a downgrade needs --force"; fi
+if grep -Fq 'service_active && [ "$(running_version)" = "$SCRIPT_VERSION" ]' "$SCRIPT"; then
+  ok "service readiness checks the installed version"
+else
+  bad "service readiness checks the installed version"
+fi
 
 # ── Removing data that has no app left ────────────────────────────────────
 echo
@@ -136,6 +190,58 @@ else
 fi
 
 echo
+echo "Replacing installed code safely"
+ask_choice_line="$(grep -n '^ask_choice()' "$SCRIPT" | cut -d: -f1)"
+uninstall_line="$(grep -n '^# ── Uninstall' "$SCRIPT" | cut -d: -f1)"
+if [ -n "$ask_choice_line" ] && [ -n "$uninstall_line" ] && [ "$ask_choice_line" -lt "$uninstall_line" ]; then
+  ok "confirmation helpers exist before uninstall"
+else
+  bad "confirmation helpers exist before uninstall" "ask_choice must be defined above the uninstall branch"
+fi
+
+copy_helpers="$(sed -n '/^source_overlaps_install()/,/^}/p; /^clear_install_tree_except_node_modules()/,/^}/p; /^copy_install_tree()/,/^}/p' "$SCRIPT")"
+source_fixture="$tmp/source-fixture"
+install_fixture="$tmp/install-fixture"
+mkdir -p "$source_fixture/server/src" "$source_fixture/node_modules/new-dep" \
+  "$source_fixture/.git" "$source_fixture/.tmp-clone" \
+  "$install_fixture/server" "$install_fixture/node_modules/retained-dep"
+printf '{"version":"2.0.0"}\n' > "$source_fixture/package.json"
+printf 'new source\n' > "$source_fixture/server/src/index.js"
+printf 'not copied\n' > "$source_fixture/node_modules/new-dep/file"
+printf 'git metadata\n' > "$source_fixture/.git/config"
+printf 'stray clone\n' > "$source_fixture/.tmp-clone/file"
+printf 'old app\n' > "$install_fixture/stale.txt"
+printf 'hidden old app\n' > "$install_fixture/.stale-hidden"
+printf 'old build\n' > "$install_fixture/server/dist.js"
+printf 'keep me\n' > "$install_fixture/node_modules/retained-dep/file"
+INSTALL_DIR="$install_fixture"
+eval "$copy_helpers"
+if copy_install_tree "$source_fixture"; then
+  ok "source tree copies without mv collisions"
+else
+  bad "source tree copies without mv collisions"
+fi
+[ -f "$install_fixture/package.json" ] && ok "new manifest is in place" || bad "new manifest is in place"
+[ -f "$install_fixture/server/src/index.js" ] && ok "new server code is in place" || bad "new server code is in place"
+[ -f "$install_fixture/node_modules/retained-dep/file" ] && ok "existing node_modules is kept" || bad "existing node_modules is kept"
+[ ! -e "$install_fixture/node_modules/new-dep" ] && ok "source node_modules is not copied" || bad "source node_modules is not copied"
+[ ! -e "$install_fixture/stale.txt" ] && [ ! -e "$install_fixture/.stale-hidden" ] && ok "stale visible and hidden files are removed" || bad "stale visible and hidden files are removed"
+[ ! -e "$install_fixture/.git" ] && [ ! -e "$install_fixture/.tmp-clone" ] && ok "git metadata and stale clone are excluded" || bad "git metadata and stale clone are excluded"
+printf 'self-copy guard\n' > "$install_fixture/self-copy-guard"
+if copy_install_tree "$install_fixture"; then
+  bad "install tree is never copied into itself"
+else
+  [ -f "$install_fixture/self-copy-guard" ] && ok "install tree is never copied into itself" || bad "self-copy refusal leaves existing code untouched"
+fi
+mkdir -p "$install_fixture/nested-source/server"
+printf '{"version":"3.0.0"}\n' > "$install_fixture/nested-source/package.json"
+if copy_install_tree "$install_fixture/nested-source"; then
+  bad "nested source cannot erase its install tree"
+else
+  [ -f "$install_fixture/package.json" ] && [ -f "$install_fixture/nested-source/package.json" ] \
+    && ok "nested source cannot erase its install tree" || bad "nested source refusal preserves both trees"
+fi
+
 echo "$pass passed, $fail failed"
 echo
 [ "$fail" -eq 0 ] || exit 1

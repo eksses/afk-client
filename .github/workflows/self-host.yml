@@ -19,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'install.sh'
+      - 'scripts/installer-test.sh'
       - '.github/workflows/self-host.yml'
   workflow_dispatch:
 
@@ -128,6 +129,10 @@ jobs:
             if curl -fsS http://127.0.0.1:4000/api/status >/dev/null; then break; fi
             sleep 2
           done
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
+          ACTUAL_VERSION=$(curl -fsS http://127.0.0.1:4000/api/status \
+            | node -pe "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+          test "$ACTUAL_VERSION" = "$EXPECTED_VERSION"
           # The app answers, and the same account still signs in with the same
           # password: no re-onboarding, no new admin.
           TOKEN=$(curl -fsS -X POST http://127.0.0.1:4000/api/auth/login \

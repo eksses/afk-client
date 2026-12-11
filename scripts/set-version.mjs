@@ -45,6 +45,21 @@ for (const file of files) {
   console.log(`  ${file} → ${version}`);
 }
 
+// In `curl …/install.sh | bash` there is no package.json beside the installer.
+// Stamp its fallback too, so the upgrade confirmation never has to say
+// "unknown". Local checkouts still read their own package.json.
+const installerPath = path.resolve('install.sh');
+const installerText = await readFile(installerPath, 'utf8');
+const installerVersionLine = /^INSTALLER_VERSION="[^"]*"$/m;
+if (!installerVersionLine.test(installerText)) {
+  throw new Error('install.sh is missing its INSTALLER_VERSION fallback');
+}
+const installerNext = installerText.replace(installerVersionLine, `INSTALLER_VERSION="${version}"`);
+if (installerNext !== installerText) {
+  await writeFile(installerPath, installerNext, 'utf8');
+  console.log(`  install.sh → ${version}`);
+}
+
 // Tauri reads its own version from the manifest, and that is what the installer
 // and the About window show.
 //
