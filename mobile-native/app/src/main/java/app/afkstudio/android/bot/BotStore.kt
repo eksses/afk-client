@@ -34,6 +34,8 @@ class BotStore : ViewModel() {
          * is submitted again.
          */
         val problem: Problem? = null,
+        /** Set for one render after a key is accepted; cleared by the screen. */
+        val planJustChanged: String? = null,
         /**
          * What each server said about itself: whether it is taking new accounts,
          * its name, its support address. Keyed by server.
@@ -64,6 +66,9 @@ class BotStore : ViewModel() {
     /** Clear a form's error when the person starts again. */
     fun clearProblem() = Shared.clearProblem()
 
+    /** A plan change has been announced; do not announce it again. */
+    fun clearPlanChange() = Shared.clearPlanChange()
+
     /** Kept for symmetry with the other stores; the shared one never closes. */
     fun release() = Unit
 
@@ -84,6 +89,13 @@ class BotStore : ViewModel() {
         fun clearProblem() {
             if (stateFlow.value.problem != null) {
                 stateFlow.value = stateFlow.value.copy(problem = null)
+            }
+        }
+
+        /** Called once the confirmation has been shown, so it cannot repeat. */
+        fun clearPlanChange() {
+            if (stateFlow.value.planJustChanged != null) {
+                stateFlow.value = stateFlow.value.copy(planJustChanged = null)
             }
         }
 
@@ -122,6 +134,16 @@ class BotStore : ViewModel() {
                         current.copy(serverInfo = current.serverInfo + (which to map))
                     }
                 }
+
+                /**
+                 * A key was accepted. The engine follows this with a fresh
+                 * `cloud` event carrying the new plan and allowance, so all that
+                 * is needed here is a one-shot signal for the screen to say so —
+                 * a snackbar is dismissible; a flag that lingers is not.
+                 */
+                "planChanged" -> current.copy(
+                    planJustChanged = event.optString("plan").ifEmpty { "pro" }
+                )
 
                 "problem" -> current.copy(
                     problem = Problem(

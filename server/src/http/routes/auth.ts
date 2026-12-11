@@ -4,9 +4,12 @@ import { config } from '../../config.js';
 import { hashPassword, newId, signToken, verifyPassword } from '../../lib/tokens.js';
 import { toPublicUser, requireUser, type AppEnv } from '../middleware.js';
 import { clearDefaultCredentialsFlag } from '../../services/adminBootstrap.js';
+import { entitlements } from '../../services/entitlements.js';
 import { getServices } from '../context.js';
 import { readSite } from '../../services/siteConfig.js';
 import { sendMail } from '../../services/mailer.js';
+import { readVersion } from '../../lib/version.js';
+import { quotaFor } from '../../services/quota.js';
 
 const credentials = z.object({
   email: z.string().email('Enter a valid email address.').max(200),
@@ -98,10 +101,31 @@ authRoutes.post('/login', async (c) => {
   });
 });
 
+/**
+ * The signed-in account, plus what it is allowed.
+ *
+ * `quota` travels with the account because the plan is decided server-side and
+ * a client should never work it out from the plan name: on a single-tier install
+ * everybody has the unlimited allowance whatever their plan field says, and on a
+ * selling install a free account has the free one. The phone shows these numbers
+ * directly instead of inventing its own.
+ */
 authRoutes.get('/me', requireUser(), async (c) => {
   const user = c.get('user');
-  const fresh = (await getServices().db.store.users.findById(user.id)) ?? user;
-  return c.json({ user: toPublicUser(fresh) });
+  const { db } = getServices();
+  const fresh = (await db.store.users.findById(user.id)) ?? user;
+  const site = await readSite(db);
+  const view = entitlements(site);
+  const quota = await quotaFor(db.store, fresh.id, fresh.plan, site);
+  return c.json({
+    user: toPublicUser(fresh),
+    selling: view.selling,
+    quota,
+    // Whether this server has a paid tier at all. A phone that shows an
+    // "upgrade" affordance on an install where nothing can be bought is a
+    // dead end with a nice colour.
+    paidTier: view.selling
+  });
 });
 
 authRoutes.patch('/me', requireUser(), async (c) => {
@@ -136,14 +160,24 @@ authRoutes.patch('/me', requireUser(), async (c) => {
 });
 
 /** Public: tells the login screen which mode this server runs in. */
+/**
+ * What this server is, answered before anyone signs in.
+ *
+ * The phone app uses this to decide whether to mention plans at all: on a
+ * single-tier install there is nothing to buy and nothing to redeem, so the
+ * subject never comes up. `selling` is the honest field for that; `billingEnabled`
+ * stays because clients in the wild still read it.
+ */
 authRoutes.get('/server-info', async (c) => {
   const { db } = getServices();
   const site = await readSite(db);
+  const view = entitlements(site);
   return c.json({
     mode: db.store.info.mode,
     db: db.store.info,
-    billingEnabled: config.billing.enabled,
-    version: '1.0.0',
+    selling: view.selling,
+    billingEnabled: view.selling,
+    version: readVersion(),
     appName: site.appName,
     allowSignups: site.allowSignups,
     loginNote: site.loginNote,

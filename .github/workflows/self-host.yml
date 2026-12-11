@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'install.sh'
+      - 'scripts/installer-test.sh'
       - 'server/**'
       - 'client/**'
       - 'package.json'
@@ -18,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'install.sh'
+      - '.github/workflows/self-host.yml'
   workflow_dispatch:
 
 jobs:
@@ -37,6 +39,11 @@ jobs:
         run: |
           bash -n install.sh
           ./install.sh --help | head -5
+
+      - name: Installer logic
+        # No root needed and nothing is installed: version comparison, the
+        # three fingerprints, the refusals, and the secrets that must survive.
+        run: bash scripts/installer-test.sh
 
       - name: Install unattended
         # --yes skips the questions; the rest are the flags a real deployment
@@ -83,6 +90,85 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:4000/api/status | grep -q "ok"
+
+      - name: --status reports what is installed
+        run: |
+          set -e
+          sudo ./install.sh --status | tee /tmp/status.txt
+          grep -q "Found an existing copy" /tmp/status.txt
+          grep -qE "Version +[0-9]" /tmp/status.txt
+
+      # The point of this job: an upgrade on a real machine, with real files in
+      # real places, must keep the accounts that were already there.
+      - name: Remember who is signed up
+        run: |
+          set -e
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:4000/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-password-123"}' \
+            | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+          curl -fsS -H "authorization: Bearer $TOKEN" \
+            http://127.0.0.1:4000/api/admin/users > /tmp/users-before.json
+          # awk rather than grep|md5sum: grep echoes the line as well as hashing
+          # it, so both sides would match on nothing. This keeps the value alone.
+          sudo awk -F= '$1=="JWT_SECRET"{print $2}' /etc/afk-studio/afk-studio.env > /tmp/jwt-before
+          sudo awk -F= '$1=="ENCRYPTION_KEY"{print $2}' /etc/afk-studio/afk-studio.env > /tmp/key-before
+          # A secret that failed to read must not compare equal to a secret that
+          # failed to read later. Prove there was something to begin with.
+          test -s /tmp/jwt-before && test -s /tmp/key-before
+
+      - name: Upgrade in place
+        # No --uninstall first. This is the command a person runs to update.
+        run: sudo ./install.sh --upgrade --yes
+
+      - name: The upgrade kept everything
+        run: |
+          set -e
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/api/status >/dev/null; then break; fi
+            sleep 2
+          done
+          # The app answers, and the same account still signs in with the same
+          # password: no re-onboarding, no new admin.
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:4000/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-password-123"}' \
+            | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+          test -n "$TOKEN"
+          curl -fsS -H "authorization: Bearer $TOKEN" \
+            http://127.0.0.1:4000/api/admin/users > /tmp/users-after.json
+          test "$(node -pe "JSON.parse(require('fs').readFileSync('/tmp/users-before.json')).total")" = \
+               "$(node -pe "JSON.parse(require('fs').readFileSync('/tmp/users-after.json')).total")"
+          # Secrets are byte-identical: nobody was logged out, stored game
+          # passwords still decrypt.
+          sudo awk -F= '$1=="JWT_SECRET"{print $2}' /etc/afk-studio/afk-studio.env > /tmp/jwt-after
+          sudo awk -F= '$1=="ENCRYPTION_KEY"{print $2}' /etc/afk-studio/afk-studio.env > /tmp/key-after
+          cmp /tmp/jwt-before /tmp/jwt-after
+          cmp /tmp/key-before /tmp/key-after
+          echo "secrets are byte-identical after the upgrade"
+
+      - name: A fresh install is refused over an existing one
+        run: |
+          set -e
+          if sudo ./install.sh --install --yes; then
+            echo "refusal did not happen"; exit 1
+          fi
+          echo "refused, as it should"
+
+      - name: Uninstall keeps the data, purge deletes it
+        run: |
+          set -e
+          sudo ./install.sh --uninstall --yes
+          test ! -d /opt/afk-studio
+          # Removing the app keeps what it knew. That is the promise; assert it.
+          test -f /etc/afk-studio/afk-studio.env
+          # Now the dead end that used to exist: no app, data still here, and
+          # --purge refusing to run because it could not see an app.
+          sudo ./install.sh --purge --yes
+          test ! -d /etc/afk-studio
+          test ! -d /var/lib/afk-studio
+          # And the same command is a clean no-op once there is genuinely nothing.
+          sudo ./install.sh --purge --yes
 
       - name: Logs on failure
         if: failure()

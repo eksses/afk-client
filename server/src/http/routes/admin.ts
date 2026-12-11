@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { requireAdmin, requireUser, toPublicUser, type AppEnv } from '../middleware.js';
 import { getServices } from '../context.js';
-import { hashPassword, newId, verifyPassword } from '../../lib/tokens.js';
+import { hashPassword, newId, newLicenseKey, verifyPassword } from '../../lib/tokens.js';
 import { buildOverview } from '../../services/adminStats.js';
 import { publicSmtp, readSmtp, saveSmtp, sendMail, testEmail, verifySmtp } from '../../services/mailer.js';
 import { clearDefaultCredentialsFlag, usesDefaultCredentials } from '../../services/adminBootstrap.js';
@@ -367,6 +367,110 @@ adminRoutes.put('/ads', async (c) => {
   return c.json({ ads: next });
 });
 
+/* ── selling: manual payments, recorded as keys ──────────────────────── */
+
+/**
+ * Money on this product is manual: a transfer, a message, a handshake. The key
+ * is the receipt, and this is where receipts are written.
+ *
+ * Everything here is audited. A plan granted by hand with no record is a support
+ * ticket nobody can answer six months later, so each action leaves a line in the
+ * activity log naming the actor and the reason.
+ */
+adminRoutes.get('/licenses', async (c) => {
+  const { db } = getServices();
+  const keys = (await db.admin?.licenses.list(200)) ?? [];
+  return c.json({ keys });
+});
+
+adminRoutes.post('/licenses', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = z
+    .object({ note: z.string().max(200).optional(), plan: z.enum(['pro']).default('pro') })
+    .safeParse(body ?? {});
+  if (!parsed.success) return c.json({ error: 'Check the note.' }, 400);
+
+  const { db } = getServices();
+  const user = c.get('user');
+  if (!db.admin) return c.json({ error: 'Licence keys are not available with this database.' }, 503);
+
+  const key = newLicenseKey();
+  const record = await db.admin.licenses.create({
+    key,
+    plan: parsed.data.plan,
+    note: parsed.data.note?.trim() || null,
+    issuedBy: user.id
+  });
+  await audit(user, 'license.issue', key, parsed.data.note?.trim() || 'Issued a Pro key');
+  return c.json({ key: record }, 201);
+});
+
+adminRoutes.post('/licenses/revoke', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = z.object({ key: z.string().min(8).max(40) }).safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Which key?' }, 400);
+
+  const key = parsed.data.key.trim().toUpperCase();
+  const { db } = getServices();
+  const user = c.get('user');
+  if (!db.admin) return c.json({ error: 'Licence keys are not available with this database.' }, 503);
+
+  const record = await db.admin.licenses.find(key);
+  if (!record) return c.json({ error: 'No such key.' }, 404);
+
+  await db.admin.licenses.revoke(key);
+
+  // Revoking has to mean something: if the key was redeemed, the plan goes too.
+  if (record.redeemedBy) {
+    await db.store.users.setPlan(record.redeemedBy, 'free', null);
+    await db.store.subscriptions.create({
+      id: newId(),
+      userId: record.redeemedBy,
+      plan: 'free',
+      status: 'canceled',
+      provider: 'admin',
+      providerRef: key,
+      currentPeriodEnd: null,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  await audit(user, 'license.revoke', key, record.redeemedBy ? 'Revoked a redeemed key and dropped the plan' : 'Revoked an unredeemed key');
+  return c.json({ ok: true });
+});
+
+/**
+ * Grant Pro without a key, for the person who already paid and is standing in
+ * front of you. Recorded as 'admin', never as a sale.
+ */
+adminRoutes.post('/licenses/grant', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = z.object({ userId: z.string().min(1), note: z.string().max(200).optional() }).safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Which account?' }, 400);
+
+  const { db } = getServices();
+  const user = c.get('user');
+  if (!db.admin) return c.json({ error: 'Plan changes are not available with this database.' }, 503);
+
+  const target = await db.store.users.findById(parsed.data.userId);
+  if (!target) return c.json({ error: 'No such account.' }, 404);
+
+  await db.store.users.setPlan(target.id, 'pro', null);
+  await db.store.subscriptions.create({
+    id: newId(),
+    userId: target.id,
+    plan: 'pro',
+    status: 'active',
+    provider: 'admin',
+    providerRef: null,
+    currentPeriodEnd: null,
+    createdAt: new Date().toISOString()
+  });
+  await audit(user, 'plan.grant', target.email, parsed.data.note?.trim() || 'Granted Pro by hand');
+  const updated = await db.store.users.findById(target.id);
+  return c.json({ user: updated ? toPublicUser(updated) : null });
+});
+
 /* ── installation settings ───────────────────────────────────────────── */
 
 adminRoutes.get('/settings', async (c) => {
@@ -388,7 +492,10 @@ const sitePayload = z.object({
   freeCloudBotSlots: z.number().int().min(0).max(50).optional(),
   maxLocalBots: z.number().int().min(1).max(500).optional(),
   defaultPlan: z.enum(['free', 'pro']).optional(),
-  loginNote: z.string().max(160).optional()
+  loginNote: z.string().max(160).optional(),
+  // Turns selling on or off. Money is manual, so this is the whole "billing
+  // configuration" step: no keys, no restart, and no way to be half-configured.
+  selling: z.boolean().optional()
 });
 
 adminRoutes.put('/settings', async (c) => {

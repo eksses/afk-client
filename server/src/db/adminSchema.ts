@@ -7,6 +7,13 @@
  * `app_settings` is a single key/value row set for the whole installation
  * (SMTP credentials, ad units, site defaults). `admin_audit` keeps an honest
  * record of who changed what, because an admin panel without one is a liability.
+ *
+ * `license_keys` is the record of a sale. Payment on this product is manual —
+ * a transfer, a message, a handshake — so the *key* is the only artefact that
+ * proves one happened. Before this table, activation checked that a key looked
+ * like a key and then granted Pro, which meant anyone who read the format off
+ * the upgrade screen could type one and be Pro for free. A key now has to have
+ * been issued here, by an administrator, and not be used or revoked.
  */
 
 /** Adds a column only when it is missing, so an existing database upgrades. */
@@ -44,6 +51,18 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit(created_at);
+
+CREATE TABLE IF NOT EXISTS license_keys (
+  key TEXT PRIMARY KEY,
+  plan TEXT NOT NULL,
+  note TEXT,
+  issued_by TEXT NOT NULL,
+  issued_at TEXT NOT NULL,
+  redeemed_by TEXT,
+  redeemed_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_license_redeemed ON license_keys(redeemed_by);
 `;
 
 export const adminSchemaPostgres = `
@@ -63,4 +82,16 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit(created_at);
+
+CREATE TABLE IF NOT EXISTS license_keys (
+  key TEXT PRIMARY KEY,
+  plan TEXT NOT NULL,
+  note TEXT,
+  issued_by TEXT NOT NULL,
+  issued_at TEXT NOT NULL,
+  redeemed_by TEXT,
+  redeemed_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_license_redeemed ON license_keys(redeemed_by);
 `;

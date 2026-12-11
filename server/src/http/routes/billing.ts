@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { config } from '../../config.js';
+import { entitlements } from '../../services/entitlements.js';
 import { newLicenseKey } from '../../lib/tokens.js';
 import { getServices } from '../context.js';
 import { readSite } from '../../services/siteConfig.js';
@@ -12,12 +13,14 @@ import type { SubscriptionRecord } from '../../types.js';
 export const billingRoutes = new Hono<AppEnv>();
 
 /** Which plans exist and what they cost. The UI renders this table directly. */
-billingRoutes.get('/plans', (c) => {
+billingRoutes.get('/plans', async (c) => {
+  const site = await readSite(getServices().db);
+  const selling = entitlements(site).selling;
   return c.json({
-    billingEnabled: config.billing.enabled,
+    billingEnabled: selling,
     // No payments configured means no paid tier, not a free one hiding behind a
     // button. The interface renders one card and drops the word "upgrade".
-    singleTier: !config.billing.enabled,
+    singleTier: !selling,
     plans: [
       {
         id: 'free',
@@ -51,7 +54,7 @@ billingRoutes.get('/plans', (c) => {
     // A plan appears only if there is a way to obtain it: paid, or an operator
     // who explicitly allowed the demo upgrade. Otherwise the page lists a tier
     // nobody can have.
-    ].filter((plan) => plan.id === 'free' || config.billing.enabled || config.billing.allowDemo)
+    ].filter((plan) => plan.id === 'free' || selling || config.billing.allowDemo)
   });
 });
 
@@ -62,56 +65,6 @@ billingRoutes.get('/quota', requireUser(), async (c) => {
 });
 
 /**
- * Starts an upgrade. With Stripe configured this returns a hosted checkout
- * URL; without keys it returns a demo URL so the flow stays testable.
- */
-billingRoutes.post('/checkout', requireUser(), async (c) => {
-  const user = c.get('user');
-  const origin = config.publicOrigin ?? c.req.header('origin') ?? 'http://localhost:5173';
-  const body = await c.req.json().catch(() => ({} as { plan?: string }));
-  const provider = z
-    .object({ provider: z.enum(['stripe', 'lemonsqueezy']).optional() })
-    .parse(body ?? {}).provider ?? 'stripe';
-
-  // Nothing can be bought here. Saying so is better than a demo checkout that
-  // only looks like a payment.
-  if (!config.billing.enabled && !config.billing.allowDemo) {
-    return c.json({ error: 'This server does not sell plans. Every feature is already on.' }, 404);
-  }
-
-  if (config.stripe.secretKey && config.stripe.priceId) {
-    const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${config.stripe.secretKey}`,
-        'content-type': 'application/x-www-form-urlencoded'
-      },
-      body: new URLSearchParams({
-        mode: 'subscription',
-        'line_items[0][price]': config.stripe.priceId,
-        'line_items[0][quantity]': '1',
-        customer_email: user.email,
-        'metadata[userId]': user.id,
-        success_url: `${origin}/hosting?upgraded=1`,
-        cancel_url: `${origin}/hosting?upgraded=0`
-      })
-    });
-    const json = (await response.json()) as { url?: string; error?: { message?: string } };
-    if (!response.ok || !json.url) {
-      return c.json({ error: json.error?.message ?? 'Stripe did not accept the request.' }, 502);
-    }
-    return c.json({ url: json.url, provider });
-  }
-
-  // No keys configured: hand back a local confirmation route.
-  return c.json({
-    url: `${origin}/hosting?demo_checkout=${provider}`,
-    provider,
-    demo: true
-  });
-});
-
-/**
  * The free upgrade, kept for demo boxes only.
  *
  * It used to be the fallback whenever Stripe was not configured, which meant
@@ -119,8 +72,9 @@ billingRoutes.post('/checkout', requireUser(), async (c) => {
  * request. Now it needs AFK_ALLOW_DEMO=1 and a server that is not selling plans.
  */
 billingRoutes.post('/demo-activate', requireUser(), async (c) => {
-  if (config.billing.enabled) {
-    return c.json({ error: 'Real billing is enabled on this server.' }, 403);
+  const site = await readSite(getServices().db);
+  if (entitlements(site).selling) {
+    return c.json({ error: 'This server sells plans, so Pro is granted with a key.' }, 403);
   }
   if (!config.billing.allowDemo) {
     return c.json({ error: 'This server has no paid plans.' }, 404);
@@ -134,7 +88,7 @@ billingRoutes.post('/demo-activate', requireUser(), async (c) => {
     userId: user.id,
     plan: 'pro',
     status: 'active',
-    provider: 'manual',
+    provider: 'admin',
     providerRef: 'demo',
     currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(),
     createdAt: new Date().toISOString()
@@ -144,18 +98,53 @@ billingRoutes.post('/demo-activate', requireUser(), async (c) => {
   return c.json({ user: updated ? toPublicUser(updated) : null, licenseKey: license });
 });
 
+/**
+ * Redeem a key that an administrator issued.
+ *
+ * This used to check only that the string was shaped like a key —
+ * `AFK-XXXX-XXXX-XXXX` — and then grant Pro. The format is printed on the
+ * upgrade screen, so anyone could type one and be Pro forever. Payment here is
+ * manual, which means the key *is* the receipt: it must exist in
+ * `license_keys`, be unclaimed, and not have been revoked.
+ *
+ * The three refusals say different things on purpose. "Not a key" and "already
+ * used" are different problems, and the person holding a real key needs to know
+ * which one they have.
+ */
 billingRoutes.post('/license/activate', requireUser(), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ key: z.string().min(8).max(40) }).safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Enter the license key from your email.' }, 400);
+  if (!parsed.success) return c.json({ error: 'Enter the key you were given.' }, 400);
 
   const key = parsed.data.key.trim().toUpperCase();
-  if (!/^AFK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(key)) {
-    return c.json({ error: 'That key does not look right. Keys look like AFK-7K2M-9QX4-PL8T.' }, 400);
+  const { store, admin } = getServices().db;
+  const user = c.get('user');
+
+  if (!admin) return c.json({ error: 'Licence keys are not available on this server.' }, 404);
+
+  const record = await admin.licenses.find(key);
+  if (!record) {
+    return c.json({ error: 'That key was not issued by this server. Check it, or ask for a new one.' }, 400);
+  }
+  if (record.revokedAt) {
+    return c.json({ error: 'That key was cancelled. Ask for a replacement.' }, 400);
+  }
+  if (record.redeemedBy && record.redeemedBy !== user.id) {
+    return c.json({ error: 'That key has already been used on another account.' }, 409);
+  }
+  // Already spent on this very account. Answer plainly instead of re-granting:
+  // a key is the receipt for one sale, and it is not a way to keep re-upgrading
+  // after a revoke put the account back on free.
+  if (record.redeemedBy === user.id) {
+    return c.json({ error: 'That key has already been used on this account.' }, 409);
   }
 
-  const { store } = getServices().db;
-  const user = c.get('user');
+  const claimed = await admin.licenses.redeem(key, user.id);
+  if (!claimed) {
+    // Someone redeemed it between the read and the write.
+    return c.json({ error: 'That key has already been used.' }, 409);
+  }
+
   await store.users.setPlan(user.id, 'pro', key);
   await store.subscriptions.create({
     id: randomUUID(),
@@ -167,60 +156,7 @@ billingRoutes.post('/license/activate', requireUser(), async (c) => {
     currentPeriodEnd: null,
     createdAt: new Date().toISOString()
   });
+
   const updated = await store.users.findById(user.id);
   return c.json({ user: updated ? toPublicUser(updated) : null });
-});
-
-/** Stripe sends events here. Signature verification uses the raw body. */
-billingRoutes.post('/webhook', async (c) => {
-  if (!config.stripe.secretKey || !config.stripe.webhookSecret) {
-    return c.json({ received: true, note: 'Billing is not configured on this server.' });
-  }
-
-  const raw = await c.req.text();
-  const signature = c.req.header('stripe-signature') ?? '';
-
-  try {
-    const { constructEvent } = await import('../../lib/stripe.js');
-    const event = constructEvent(raw, signature, config.stripe.webhookSecret);
-    const { store } = getServices().db;
-
-    if (event.type === 'checkout.session.completed' || event.type === 'customer.subscription.updated') {
-      const userId = event.userId;
-      if (userId) {
-        await store.users.setPlan(userId, 'pro', null);
-        await store.subscriptions.create({
-          id: randomUUID(),
-          userId,
-          plan: 'pro',
-          status: 'active',
-          provider: 'stripe',
-          providerRef: event.subscriptionId ?? null,
-          currentPeriodEnd: event.currentPeriodEnd ?? null,
-          createdAt: new Date().toISOString()
-        });
-      }
-    }
-
-    if (event.type === 'customer.subscription.deleted') {
-      const userId = event.userId;
-      if (userId) {
-        await store.users.setPlan(userId, 'free', null);
-        await store.subscriptions.create({
-          id: randomUUID(),
-          userId,
-          plan: 'free',
-          status: 'canceled',
-          provider: 'stripe',
-          providerRef: event.subscriptionId ?? null,
-          currentPeriodEnd: null,
-          createdAt: new Date().toISOString()
-        });
-      }
-    }
-
-    return c.json({ received: true });
-  } catch (error) {
-    return c.json({ error: (error as Error).message }, 400);
-  }
 });

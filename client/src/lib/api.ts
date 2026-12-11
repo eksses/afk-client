@@ -187,11 +187,8 @@ export const api = {
     }),
 
   plans: () => request<{ billingEnabled: boolean; plans: PlanCard[] }>('/billing/plans'),
-  checkout: (provider: 'stripe' | 'lemonsqueezy' = 'stripe') =>
-    request<{ url: string; demo?: boolean }>('/billing/checkout', {
-      method: 'POST',
-      body: JSON.stringify({ provider })
-    }),
+  // No checkout: payment on this product is manual, so the only upgrade paths
+  // are a key an administrator issued, or an administrator granting it directly.
   demoActivate: () =>
     request<{ user: User; licenseKey: string }>('/billing/demo-activate', { method: 'POST', body: '{}' }),
   activateLicense: (key: string) =>
@@ -349,6 +346,20 @@ export interface SiteSettingsForm {
   maxLocalBots: number;
   defaultPlan: 'free' | 'pro';
   loginNote: string;
+  /** Does this install sell plans? The owner's switch; money is manual. */
+  selling: boolean;
+}
+
+/** A key an administrator issued. The record of a manual sale. */
+export interface LicenseKeyRow {
+  key: string;
+  plan: string;
+  note: string | null;
+  issuedBy: string;
+  issuedAt: string;
+  redeemedBy: string | null;
+  redeemedAt: string | null;
+  revokedAt: string | null;
 }
 
 export const adminApi = {
@@ -421,6 +432,21 @@ export const adminApi = {
     request<{ settings: SiteSettingsForm }>('/admin/settings', { method: 'PUT', body: JSON.stringify(body) }),
 
   audit: (limit = 50) => request<{ entries: AdminAuditEntry[] }>(`/admin/audit?limit=${limit}`),
+
+  /** Manual sales: issue a key, revoke one, or grant Pro with no key at all. */
+  licenses: () => request<{ keys: LicenseKeyRow[] }>('/admin/licenses'),
+  issueLicense: (note?: string) =>
+    request<{ key: LicenseKeyRow }>('/admin/licenses', {
+      method: 'POST',
+      body: JSON.stringify({ note, plan: 'pro' })
+    }),
+  revokeLicense: (key: string) =>
+    request<{ ok: true }>('/admin/licenses/revoke', { method: 'POST', body: JSON.stringify({ key }) }),
+  grantPro: (userId: string, note?: string) =>
+    request<{ user: User }>('/admin/licenses/grant', {
+      method: 'POST',
+      body: JSON.stringify({ userId, note })
+    }),
   diagnostics: () =>
     request<{ checks: { name: string; ok: boolean; detail: string }[]; at: string }>('/admin/diagnostics'),
   prune: () => request<{ ok: true }>('/admin/maintenance/prune', { method: 'POST', body: '{}' })

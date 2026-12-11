@@ -68,7 +68,7 @@ export function capabilitiesFor({
   demoAllowed = false
 }: CapabilityInput): Capabilities {
   // The server's word beats the boolean: a hosted install that has not loaded
-  // its Stripe keys yet is still not a "free for everything" server.
+  // its selling switch yet is still not a "free for everything" server.
   const hosted = installation ? installation === 'hosted' : billingEnabled;
   const isAdmin = Boolean(user?.isAdmin);
   // A hosted install honours the plan. A single-tier install has nothing to

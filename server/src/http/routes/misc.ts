@@ -9,6 +9,7 @@ import { liveUnits, pickUnit, readAds, readSite } from '../../services/siteConfi
 import { readSmtp, sendMail } from '../../services/mailer.js';
 import { usesDefaultCredentials } from '../../services/adminBootstrap.js';
 import { entitlements } from '../../services/entitlements.js';
+import { readVersion } from '../../lib/version.js';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -168,12 +169,12 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
     advertiseWith: ads.contactEmail || site.supportEmail || null,
     // Whether a paid tier exists at all. The shell hides every reference to
     // upgrading when it does not, so a self-hosted install reads as one product.
-    billingEnabled: config.billing.enabled,
+    billingEnabled: entitlements(site).selling,
     // 'hosted' sells plans and enforces the free tier; 'single-tier' has nothing
     // to sell and enforces nothing. Every client reads this to decide whether to
     // talk about plans at all, so one install can be a business and another can
     // be someone's own server without either lying to its users.
-    installation: entitlements().mode,
+    installation: entitlements(site).mode,
     // The free tier, published so a client can show what it gets before signing
     // up. Numbers only; never another account's usage.
     freeTier: {
@@ -183,7 +184,7 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
     },
     // Only ever true when the operator set AFK_ALLOW_DEMO=1. The client uses it
     // to decide whether a "switch Pro on for testing" control exists at all.
-    demoBilling: config.billing.allowDemo && !config.billing.enabled,
+    demoBilling: config.billing.allowDemo && !entitlements(site).selling,
     // True while the bootstrap admin still uses the password from the installer.
     // Shown as a banner; never returned with the password itself.
     defaultAdminPassword: c.get('user')?.isAdmin ? await usesDefaultCredentials(db) : false
@@ -193,9 +194,14 @@ miscRoutes.get('/site', optionalUser(), async (c) => {
 /** Server health, database mode and runtime facts for the Hosting page. */
 miscRoutes.get('/status', async (c) => {
   const { db, manager, startTime } = getServices();
+  const site = await readSite(db);
   const freeCloudHours = Math.round(config.quota.freeCloudMinutesPerDay / 60);
   return c.json({
     ok: true,
+    // Which build is answering. The installer compares this with the version it
+    // is about to lay down, so an upgrade can report "1.1.1 -> 1.2.0" instead of
+    // guessing, and a re-run of the same version can say so.
+    version: readVersion(),
     uptimeSeconds: Math.round((Date.now() - startTime) / 1000),
     runtime: {
       node: process.version,
@@ -225,7 +231,7 @@ miscRoutes.get('/status', async (c) => {
         }
       ]
     },
-    billingEnabled: config.billing.enabled
+    billingEnabled: entitlements(site).selling
   });
 });
 

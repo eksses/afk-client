@@ -2,12 +2,19 @@ import { config } from '../config.js';
 import { SqlHistoryStore, MongoHistoryStore } from './history.js';
 import type { IDataStore, IHistoryStore } from './repositories.js';
 import { SqlStore } from './SqlStore.js';
+import type { AdminStore } from './adminStore.js';
 import { createPostgresDriver, createSqliteDriver, type SqlDriver } from './sqlDriver.js';
 
 export interface Database {
   store: IDataStore;
   /** The raw driver, for the few aggregate queries the admin panel runs. */
   driver: SqlDriver;
+  /**
+   * Installation settings, the audit log, and the register of issued licence
+   * keys. Optional because the interface predates it and every caller already
+   * treats it as optional (`store.admin?.`).
+   */
+  admin?: AdminStore;
   history: IHistoryStore;
   /** True when cloud mode was requested but we had to fall back. */
   fellBackToLocal: boolean;
@@ -49,6 +56,7 @@ export async function initDatabase(): Promise<Database> {
       return {
         store,
         driver,
+        admin: store instanceof SqlStore ? store.admin : undefined,
         history,
         fellBackToLocal: false,
         close: async () => {
@@ -71,6 +79,7 @@ export async function initDatabase(): Promise<Database> {
   return {
     store,
     driver,
+    admin: store instanceof SqlStore ? store.admin : undefined,
     history,
     fellBackToLocal: wantsCloud,
     close: async () => {

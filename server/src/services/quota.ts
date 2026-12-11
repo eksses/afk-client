@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { entitlements } from './entitlements.js';
+import type { SiteConfig } from './siteConfig.js';
 import type { IDataStore } from '../db/repositories.js';
 import type { BotRecord, Plan, QuotaSnapshot } from '../types.js';
 
@@ -22,12 +23,13 @@ export async function quotaFor(
   store: IDataStore,
   userId: string,
   plan: Plan,
-  siteLimits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
+  siteLimits: SiteLimits = {}
 ): Promise<QuotaSnapshot> {
-  // One place decides whether the free-tier numbers apply at all. On a
-  // single-tier install they do not: there is no upgrade to sell, so there is
-  // nothing to hold back.
-  const effective = entitlements().limits({
+  // One place decides whether the free-tier numbers apply at all. The `selling`
+  // flag has to travel with the limits: reading it separately is how a selling
+  // install ends up granting everyone unlimited cloud time.
+  const view = entitlements(siteLimits as SiteConfig);
+  const effective = view.limits({
     freeCloudBotSlots: siteLimits.freeCloudBotSlots ?? config.quota.freeCloudBotSlots,
     freeCloudMinutesPerDay: siteLimits.freeCloudMinutesPerDay ?? config.quota.freeCloudMinutesPerDay,
     maxLocalBots: config.engine.maxLocalBots
@@ -40,7 +42,7 @@ export async function quotaFor(
     store.usage.minutesOnDay(userId, 'cloud', day)
   ]);
 
-  const unlimited = entitlements().isPro(plan);
+  const unlimited = view.isPro(plan);
   return {
     mode: config.dbModeRequested,
     cloudBotSlots: unlimited ? config.quota.proCloudBotSlots : freeSlots,
@@ -52,6 +54,15 @@ export async function quotaFor(
   };
 }
 
+/**
+ * The subset of the site config the quota engine needs. Passing the whole
+ * `SiteConfig` is fine and passes this structurally; stating the minimum keeps
+ * the tests honest about what actually influences an allowance.
+ */
+export type SiteLimits = Partial<
+  Pick<SiteConfig, 'selling' | 'freeCloudBotSlots' | 'freeCloudMinutesPerDay' | 'maxLocalBots'>
+>;
+
 export interface PlanCheck {
   allowed: boolean;
   message?: string;
@@ -61,10 +72,10 @@ export async function checkCanStartBot(
   store: IDataStore,
   user: { id: string; plan: Plan },
   record: BotRecord,
-  limits: { freeCloudBotSlots?: number; freeCloudMinutesPerDay?: number } = {}
+  limits: SiteLimits = {}
 ): Promise<PlanCheck> {
   // Pro, or an installation with nothing to sell: both mean no ceiling.
-  if (entitlements().isPro(user.plan)) return { allowed: true };
+  if (entitlements(limits as SiteConfig).isPro(user.plan)) return { allowed: true };
 
   const snapshot = await quotaFor(store, user.id, user.plan, limits);
 

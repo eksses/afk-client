@@ -18,6 +18,7 @@ import { validateConfig, withConfigDefaults } from '../plugins/manifest.js';
 import { sanitizeNodes } from '../plugins/uiSchema.js';
 import { loadOfficialPlugins } from '../plugins/registry.js';
 import { config } from '../config.js';
+import { newLicenseKey } from '../lib/tokens.js';
 import { entitlements } from '../services/entitlements.js';
 import { PluginSandbox } from '../plugins/sandbox.js';
 
@@ -303,14 +304,6 @@ await checkAsync('a bundled plugin chats and draws a panel', async () => {
 });
 
 /**
- * The plan rules, which are the difference between "self-hosted" and "someone
- * else's paid product" on the same codebase.
- *
- * These read the config object directly because they are about the *decision*,
- * not the route: a server with no Stripe keys must not offer a paid tier, and
- * must not hand one out for free either.
- */
-/**
  * The product model: one codebase, two businesses.
  *
  * A hosted install sells plans and enforces the free tier. A single-tier install
@@ -318,7 +311,7 @@ await checkAsync('a bundled plugin chats and draws a panel', async () => {
  * difference is whether a plan can be bought.
  */
 console.log('\nOne codebase, two products');
-check('an install without keys has nothing to sell', () => {
+check('an install nobody told to sell has nothing to sell', () => {
   assert.equal(entitlements().selling, false);
   assert.equal(entitlements().mode, 'single-tier');
 });
@@ -333,10 +326,19 @@ check('a self-hosted admin is not a free user', () => {
 });
 
 console.log('\nPlans are only real when they can be bought');
-check('no payment provider means no paid tier', () => {
-  assert.equal(config.billing.enabled, false);
+check('selling is off by default', () => {
+  assert.equal(config.billing.sellingDefault, false);
 });
 check('the free-upgrade demo path is off unless asked for', () => {
   assert.equal(config.billing.allowDemo, false);
+});
+check('an issued key is typable by a human', () => {
+  // Keys are the receipt for a manual sale, so someone reads one out of a chat
+  // message and types it. The alphabet leaves out the characters that get
+  // mistyped when read aloud: I, O, 0 and 1.
+  const key = newLicenseKey();
+  assert.match(key, /^AFK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  assert.doesNotMatch(key.slice(4), /[IO01]/, 'a key must not contain I, O, 0 or 1');
+  assert.notEqual(newLicenseKey(), key, 'two keys must not collide');
 });
 console.log(`\n${passed} checks passed${process.exitCode ? ' (with failures)' : ''}\n`);

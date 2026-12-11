@@ -48,6 +48,19 @@ export function AdminUsers() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  const grant = async (row: AdminUserRow) => {
+    setBusyId(row.id);
+    try {
+      await adminApi.grantPro(row.id, 'Granted from the Accounts tab');
+      await load();
+      toast.push(`${row.displayName} has Pro.`, 'success');
+    } catch (error) {
+      toast.push((error as Error).message, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const patch = async (row: AdminUserRow, body: Parameters<typeof adminApi.updateUser>[1], message: string) => {
     setBusyId(row.id);
     try {
@@ -168,13 +181,16 @@ export function AdminUsers() {
                         <select
                           value={row.plan}
                           disabled={busyId === row.id}
-                          onChange={(event) =>
-                            void patch(
-                              row,
-                              { plan: event.target.value as 'free' | 'pro' },
-                              `${row.displayName} is now ${event.target.value}.`
-                            )
-                          }
+                          onChange={(event) => {
+                            // A plan set by hand is a manual sale with no key:
+                            // record it as a grant so it shows in the audit log.
+                            const next = event.target.value as 'free' | 'pro';
+                            if (next === 'pro') {
+                              void grant(row);
+                              return;
+                            }
+                            void patch(row, { plan: next }, `${row.displayName} is now ${next}.`);
+                          }}
                           aria-label={`Plan for ${row.displayName}`}
                           className="h-8 rounded-md border border-line bg-surface px-1.5 text-[12px] text-ink"
                         >

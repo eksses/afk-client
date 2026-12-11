@@ -17,18 +17,21 @@ interface Props {
 }
 
 /**
- * Plan comparison and upgrade. One dialog, no fake urgency, no countdowns.
+ * Plans, and the one way to move up: a key.
  *
- * With no payment provider this installation has one tier and this dialog has
- * nothing to sell, so it does not render at all. The old behaviour — a "demo"
- * button that activated Pro for free — turned the paid plan into the default one
- * on every self-hosted server. That path now requires AFK_ALLOW_DEMO=1 on the
- * server, and the button only appears when the server says it is allowed.
+ * Payment on this product is manual — a transfer, a message, a handshake — so
+ * there is no checkout to redirect to. An administrator issues a key in the
+ * server console; the customer types it here. The key is checked against the
+ * register of issued keys, so a plausible-looking string is not a licence.
+ *
+ * On an installation that sells nothing this dialog does not render at all. It
+ * used to offer a "demo" button that granted Pro for free, which made the paid
+ * plan the default on every self-hosted server.
  */
 export function UpgradeModal({ open, plans, billingEnabled, demoAllowed = false, onClose, onActivated }: Props) {
   const { user, setUser } = useAuth();
   const toast = useToast();
-  const [busy, setBusy] = useState<'checkout' | 'license' | 'demo' | null>(null);
+  const [busy, setBusy] = useState<'license' | 'demo' | null>(null);
   const [key, setKey] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -50,28 +53,6 @@ export function UpgradeModal({ open, plans, billingEnabled, demoAllowed = false,
 
   // Nothing for sale: do not show a price list with no way to buy any of it.
   if (!open || (!billingEnabled && !demoAllowed)) return null;
-
-  const startCheckout = async () => {
-    setBusy('checkout');
-    setError(null);
-    try {
-      const result = await api.checkout('stripe');
-      if (result.demo) {
-        // No Stripe keys on this server: finish locally.
-        const activated = await api.demoActivate();
-        setUser(activated.user);
-        toast.push(`Pro is on. Your license key is ${activated.licenseKey}`, 'success');
-        onActivated();
-        onClose();
-        return;
-      }
-      window.location.href = result.url;
-    } catch (caught) {
-      setError((caught as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const activate = async () => {
     setBusy('license');
@@ -164,9 +145,12 @@ export function UpgradeModal({ open, plans, billingEnabled, demoAllowed = false,
                 </ul>
                 {plan.id === 'pro' && !user?.isPro ? (
                   <div className="mt-auto pt-4">
-                    <Button variant="primary" className="w-full" loading={busy === 'checkout'} onClick={startCheckout}>
-                      {billingEnabled ? 'Continue to checkout' : 'Turn on Pro (demo)'}
-                    </Button>
+                    {/* Payment is manual: there is no checkout to send anyone to.
+                        The key below is the only way up, which is honest about
+                        how this product is actually sold. */}
+                    <p className="text-[12px] leading-snug text-muted">
+                      Ask the person who runs this server for a key, then enter it below.
+                    </p>
                   </div>
                 ) : isCurrent ? (
                   <p className="mt-auto pt-4 text-[12px] text-muted">

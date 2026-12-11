@@ -46,7 +46,7 @@ export function Hosting() {
       .finally(() => setLoading(false));
   }, []);
 
-  // Returning from a hosted checkout.
+  // Returning from a successful key redemption.
   useEffect(() => {
     if (params.get('upgraded') === '1') {
       void refresh();
@@ -206,7 +206,7 @@ export function Hosting() {
           <Card className="p-4">
             <SectionTitle
               title="Plans"
-              hint="Billing runs through Stripe. Cancel any time."
+              hint="Paid plans are handled by whoever runs this server. Ask them for a key."
             />
             <div className="grid gap-3 md:grid-cols-2">
               {plans.map((plan) => {

@@ -159,25 +159,33 @@ instead of a bundled local mode.
 
 ---
 
-## 5. Billing
+## 5. Selling access
 
-Add Stripe keys to `server/.env`:
+There is no payment provider to set up. Nothing in this section needs an
+account with anybody, a webhook endpoint, or a callback URL — which also means
+there is no `POST /api/billing/webhook` for anyone to call.
 
-```ini
-STRIPE_SECRET_KEY=sk_live_...
-STRIPE_PRICE_PRO_MONTHLY=price_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-```
+1. Open **Admin → Product** and tick **Sell plans on this server**. The paid
+   tier appears on every client immediately; untick it and the tier disappears,
+   leaving one free tier for everybody. No restart.
+2. Take the money however you already take money — bank transfer, a mobile
+   wallet, a message, a page on another platform.
+3. Open **Admin → Product → Issue a key**, write what the payment was in the
+   note (`bKash 12 Dec, ref 4471`), and send the key to the buyer. It is shown
+   once and works once.
+4. The buyer enters the key under **Upgrade**. Their plan becomes Pro at once.
 
-Point a Stripe webhook at `https://api.yourdomain.com/api/billing/webhook` for:
+The register on that screen lists every key, whether it was used and by whom.
+**Revoke** ends a sale and returns that account to the free plan. To give
+somebody Pro without a key, set their plan on the **Accounts** tab; the audit log
+records it as a grant.
 
-- `checkout.session.completed`
-- `customer.subscription.updated`
-- `customer.subscription.deleted`
+Set `AFK_SELLING=1` in `server/.env` if a fresh deploy should start with plans
+on sale, so the switch is already where you want it. `AFK_ALLOW_DEMO=1` re-enables
+the labelled test path for trying the paid screens out before you sell anything.
 
-Checkout attaches `metadata[userId]` so the webhook knows whose plan to flip.
-With no keys the plan dialog offers demo activation, clearly labelled as a test
-path — so nothing breaks if you launch before payments are ready.
+If a key is entered but not accepted, the message says which of the four things
+happened: not issued here, cancelled, already used, or a typo.
 
 ---
 

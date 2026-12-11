@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -18,6 +19,7 @@ import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.databinding.ActivityAccountBinding
 import app.afkstudio.android.ui.Chrome
 import app.afkstudio.android.ui.Motion
+import app.afkstudio.android.ui.Snack
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -39,6 +41,13 @@ import kotlinx.coroutines.launch
  * What went wrong is never a generic sentence: the engine forwards the server's
  * own wording ("That email and password do not match.", "New accounts are closed
  * on this server.") and it lands under the button, where the thumb already is.
+ *
+ * Below the identity there is the plan, and a key field, and nothing else. There
+ * is no shop, no card, no price and no provider: whoever runs the server takes
+ * the money however they take it and hands over a key, and this screen is where
+ * that key becomes a plan. On a server that sells nothing the whole subject is
+ * hidden — a "Free" badge on a server where everybody is equal is a question
+ * nobody asked.
  */
 class AccountActivity : AppCompatActivity() {
 
@@ -56,6 +65,9 @@ class AccountActivity : AppCompatActivity() {
 
     /** The pending "did the server answer?" timeout, so submissions cannot race. */
     private var pending: Job? = null
+
+    /** A key is being checked, so the field cannot be submitted twice. */
+    private var redeeming = false
 
     /** What the server said about itself, once it has been asked. */
     private var info: Map<String, Any?>? = null
@@ -80,6 +92,19 @@ class AccountActivity : AppCompatActivity() {
             paintReveal()
         }
         binding.submit.setOnClickListener { submit() }
+        binding.keySubmit.setOnClickListener { redeem() }
+        binding.keyField.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                redeem()
+                true
+            } else {
+                false
+            }
+        }
+        // Typing a corrected key clears the complaint about the last one.
+        binding.keyField.doAfterTextChanged {
+            if (binding.keyError.visibility == View.VISIBLE) binding.keyError.visibility = View.GONE
+        }
         binding.signOut.setOnClickListener {
             Chrome.tick(this)
             EngineLink.signOut(server)
@@ -228,6 +253,103 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------------- plan
+
+    /**
+     * Send the key to the engine, which sends it to the server.
+     *
+     * The engine answers with `planChanged` or a `problem`, and both land in
+     * render(). The timeout here exists for the third case — nothing came back —
+     * because a button that stays in "Checking…" is worse than being told the
+     * server did not answer.
+     */
+    private fun redeem() {
+        if (redeeming) return
+        val key = binding.keyField.text?.toString()?.trim().orEmpty()
+        if (key.isEmpty()) {
+            showKeyError(getString(R.string.plan_key_empty))
+            binding.keyField.requestFocus()
+            return
+        }
+
+        Chrome.press(binding.keySubmit)
+        binding.keyError.visibility = View.GONE
+        redeeming = true
+        paintKey(running = true)
+        EngineLink.redeemKey(server, key)
+
+        lifecycleScope.launch {
+            delay(12_000)
+            if (redeeming) {
+                redeeming = false
+                paintKey(running = false)
+                showKeyError(getString(R.string.err_no_answer))
+            }
+        }
+    }
+
+    private fun showKeyError(message: String) {
+        Chrome.tick(this)
+        binding.keyError.text = message
+        binding.keyError.visibility = View.VISIBLE
+        Motion.enter(binding.keyError, from = 4f)
+    }
+
+    private fun paintKey(running: Boolean) {
+        binding.keySubmit.isEnabled = !running
+        binding.keyField.isEnabled = !running
+        binding.keySubmit.text =
+            getString(if (running) R.string.plan_redeeming else R.string.plan_redeem)
+    }
+
+    /**
+     * The plan card.
+     *
+     * Three states, and the difference between them matters:
+     *
+     *   selling off        → no card at all; there is nothing to buy
+     *   signed out         → no card; a plan belongs to an account
+     *   plan unknown (null)→ "Checking…", never "Free". Telling somebody who has
+     *                        paid that they are on the free plan is worse than a
+     *                        moment of not knowing.
+     */
+    private fun paintPlan(cloud: CloudState, signedIn: Boolean) {
+        val show = cloud.selling && signedIn
+        binding.planCard.visibility = if (show) View.VISIBLE else View.GONE
+        binding.keyCard.visibility = if (show && !cloud.isPro) View.VISIBLE else View.GONE
+        if (!show) return
+
+        val pro = cloud.isPro
+        binding.planName.setText(
+            when {
+                cloud.plan == null -> R.string.plan_unknown
+                pro -> R.string.plan_pro
+                else -> R.string.plan_free
+            }
+        )
+        // Pro reads in the brand colour; free stays quiet. The badge is the only
+        // thing that changes, so the card does not jump when the plan does.
+        binding.planName.setTextColor(
+            ContextCompat.getColor(this, if (pro) R.color.live else R.color.brand)
+        )
+        binding.planLine.setText(if (pro) R.string.plan_pro_line else R.string.plan_free_line)
+
+        val allowance = cloud.allowance
+        val usage = when {
+            allowance == null -> null
+            allowance.unlimited -> getString(R.string.plan_unlimited)
+            allowance.minutesLimit != null ->
+                getString(
+                    R.string.plan_minutes_used,
+                    allowance.minutesToday,
+                    allowance.minutesLimit
+                )
+            else -> getString(R.string.plan_bots_used, allowance.cloudBotsUsed, allowance.cloudBots)
+        }
+        binding.planUsage.text = usage.orEmpty()
+        binding.planUsage.visibility = if (usage == null) View.GONE else View.VISIBLE
+    }
+
     // ------------------------------------------------------------- render
 
     private fun render(ui: BotStore.Ui) {
@@ -262,12 +384,36 @@ class AccountActivity : AppCompatActivity() {
             binding.signedOut.visibility = View.VISIBLE
         }
 
-        // A refusal, routed to the form it belongs to.
+        paintPlan(cloud, signedIn)
+
+        // A key was accepted. The plan card is already repainted above from the
+        // fresh cloud event, and that repaint is exactly what hides the key row —
+        // so this must not be gated on the key row being visible.
+        ui.planJustChanged?.let { plan ->
+            redeeming = false
+            paintKey(running = false)
+            binding.keyField.setText("")
+            Motion.enter(binding.planCard, from = 6f)
+            Snack.show(
+                binding.root,
+                getString(if (plan == "pro") R.string.plan_redeemed else R.string.plan_title)
+            )
+            store.clearPlanChange()
+        }
+
+        // A refusal, routed to the form it belongs to. Two forms can be open at
+        // once on this screen, so the action decides where the sentence lands.
         val problem = ui.problem
         if (problem != null && problem.server == server) {
-            pending?.cancel()
-            waiting(false)
-            showError(problem.message)
+            if (problem.action == "redeemKey") {
+                redeeming = false
+                paintKey(running = false)
+                showKeyError(problem.message)
+            } else {
+                pending?.cancel()
+                waiting(false)
+                showError(problem.message)
+            }
             store.clearProblem()
         }
 

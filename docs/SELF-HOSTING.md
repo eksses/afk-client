@@ -158,20 +158,50 @@ each bot would need its password entered again.
 ## Updating
 
 ```bash
-cd /opt/afk-studio
-sudo git pull --ff-only
-sudo npm install
-sudo npm run build
-sudo rm -rf server/public && sudo cp -r client/dist server/public
-sudo chown -R afk:afk /opt/afk-studio
-sudo systemctl restart afk-studio
+sudo ./install.sh --upgrade
 ```
 
-Tables are created and upgraded on boot, so there is no migration step. Take the
-backup above first if you have been running for a while.
+That is the whole update. It keeps the database, the secrets, the settings, the
+domain, the admin password and every account, and replaces only the code. No
+uninstall first, no `git pull`, no remembering which folder to rebuild.
 
-If you installed from a copied folder rather than a clone, download a fresh copy
-and rerun `sudo ./install.sh`; it keeps the database and config.
+Before it touches anything it copies the database to
+`/var/backups/afk-studio/`. If that folder cannot be written it keeps the copy
+beside the database and carries on — an upgrade deletes nothing, so a missing
+backup is not a reason to stop.
+
+Things worth knowing:
+
+- **The same version is fine.** Re-running it repairs a half-finished install or
+  a build you broke. It says so and does it.
+- **Going backwards asks first.** Downgrading an install to an older version can
+  change data in ways the older code does not expect, so it stops unless you pass
+  `--force`.
+- **Tables are created on boot.** There is no migration step to run.
+- **Secrets survive.** `JWT_SECRET` and `ENCRYPTION_KEY` are read from the old
+  file and written back unchanged, so nobody is signed out and stored game
+  passwords still decrypt. The previous file is kept as
+  `afk-studio.env.bak.<timestamp>`.
+- **The old config wins.** An upgrade does not ask about the domain, the port or
+  the admin password; it reuses what is already there. Pass a flag explicitly if
+  you want to change one.
+
+### What the script works out by itself
+
+You do not have to know which command applies to your machine:
+
+| What it finds | What it does |
+| --- | --- |
+| No app, no data | Installs |
+| An app already here | Upgrades it, even without the flag |
+| Data but no app (you removed it before) | Installs and **reuses** the old secrets and accounts |
+| Nothing at all, `--uninstall` | Says there is nothing to remove, changes nothing |
+
+Ask it at any time, on any machine:
+
+```bash
+sudo ./install.sh --status
+```
 
 ---
 
@@ -317,6 +347,11 @@ password through the panel, which clears the default-credentials banner.
 sudo ./install.sh --uninstall          # stops and removes the app, keeps data
 sudo ./install.sh --uninstall --purge  # also deletes the database and config
 ```
+
+It asks before removing, and asks again before deleting data — the database holds
+every account, bot and message. `--purge` deletes the settings file too, so the
+next install starts genuinely empty; plain `--uninstall` leaves both in place, and
+installing again picks your accounts and bots back up where they were.
 
 Caddy is left in place; remove it with `sudo apt-get remove caddy` if you added it
 only for this app.

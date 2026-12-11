@@ -128,7 +128,12 @@ export interface SubscriptionRecord {
   userId: string;
   plan: Plan;
   status: 'active' | 'canceled' | 'past_due' | 'trialing';
-  provider: 'stripe' | 'lemonsqueezy' | 'license' | 'manual';
+  /**
+   * How this plan was granted. Payment here is manual, so there are two honest
+   * answers: an administrator granted it, or a licence key was redeemed.
+   * 'stripe' and 'lemonsqueezy' are gone with the checkout they belonged to.
+   */
+  provider: 'admin' | 'license';
   providerRef: string | null;
   currentPeriodEnd: string | null;
   createdAt: string;
