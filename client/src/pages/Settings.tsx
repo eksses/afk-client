@@ -297,7 +297,12 @@ export function Settings() {
           <dl className="grid grid-cols-2 gap-3 text-[12.5px]">
             <div>
               <dt className="text-muted">App version</dt>
-              <dd className="mt-0.5 text-ink">AFK Studio 1.0.0</dd>
+              <dd className="mt-0.5 text-ink">
+                {/* The server's own version, not a constant. This said 1.0.0
+                    through several releases because nothing connected it to the
+                    build, which is a quiet way to make every bug report wrong. */}
+                AFK Studio {status?.version ?? '—'}
+              </dd>
             </div>
             <div>
               <dt className="text-muted">Installed</dt>

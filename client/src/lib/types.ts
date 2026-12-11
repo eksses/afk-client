@@ -76,6 +76,13 @@ export interface Quota {
 
 export interface ServerStatus {
   ok: boolean;
+  /**
+   * The version this server is actually running, read from the build on disk.
+   *
+   * Optional because a server a few versions behind will not send it, and the
+   * About panel falls back rather than claiming a version it does not know.
+   */
+  version?: string | null;
   uptimeSeconds: number;
   runtime: {
     node: string;

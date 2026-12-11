@@ -364,6 +364,8 @@ export class Engine extends EventEmitter {
     const settings = this.store.getSettings();
     const url = this.officialUrl() ?? settings.customUrl ?? null;
     const active = settings.activeServer ?? 'official';
+    const officialSignedIn = Boolean(settings.cloudToken && this.officialUrl());
+    const selfSignedIn = Boolean(settings.selfToken && settings.selfHostUrl);
     return {
       url,
       // What the screens show, and where a sign-in goes.
@@ -372,11 +374,13 @@ export class Engine extends EventEmitter {
       activeServer: active,
       email: settings.cloudEmail ?? null,
       hasToken: Boolean(settings.cloudToken),
-      signedIn: Boolean(settings.cloudToken && url),
+      // Compatibility field for the active destination; callers needing the
+      // other account use the two explicit per-server flags below.
+      signedIn: active === 'self' ? selfSignedIn : officialSignedIn,
       // Per-server sessions. The official one keeps working when a self-hosted
       // address is added or removed.
-      officialSignedIn: Boolean(settings.cloudToken && this.officialUrl()),
-      selfSignedIn: Boolean(settings.selfToken && settings.selfHostUrl),
+      officialSignedIn,
+      selfSignedIn,
       selfEmail: settings.selfEmail ?? null,
       // What the account is allowed, as the server last reported it. Null until
       // the server has been asked, which is different from "no allowance" and
@@ -469,17 +473,19 @@ export class Engine extends EventEmitter {
     await this.store.setSettings({ activeServer: server });
     const cloud = this.cloudSettings();
     this.emitEvent({ type: 'cloud', cloud });
-    // Signing in to a different server means a different list of bots.
+    // Each destination has its own token and list. Never let an official token
+    // accidentally select (or fetch) a self-hosted account's bots.
     if (cloud.signedIn) {
       try {
         const { bots, quota } = await this.cloud(server).listBots();
-        this.emitEvent({ type: 'cloudBots', bots, quota });
+        this.emitEvent({ type: 'cloudBots', server, bots, quota });
       } catch {
-        // A stale token on the other server is not an error worth a dialog; the
-        // screen will offer a sign-in.
+        // A stale token on the selected server is not worth a fatal screen;
+        // account actions will surface the useful error if the person requests them.
+        this.emitEvent({ type: 'cloudBots', server, bots: [], quota: null });
       }
     } else {
-      this.emitEvent({ type: 'cloudBots', bots: [], quota: null });
+      this.emitEvent({ type: 'cloudBots', server, bots: [], quota: null });
     }
     return cloud;
   }
@@ -576,6 +582,11 @@ export class Engine extends EventEmitter {
         case 'addBot': {
           const bot = await this.addBot(command.bot ?? {});
           this.emitEvent({ type: 'bots', bots: this.botList() });
+          // addBot awaited the app-private file replacement before this event:
+          // the UI only leaves the form after the record is safely persisted.
+          if (command.requestId) {
+            this.emitEvent({ type: 'botSaved', requestId: String(command.requestId), id: bot.id });
+          }
           // Adding a bot means you want it running; a second tap to start the
           // thing you just created is a step that should not exist.
           if (command.start !== false) await this.startBot(bot.id);
@@ -687,7 +698,8 @@ export class Engine extends EventEmitter {
           this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
           return this.emitEvent({
             type: 'cloudBots',
-            bots: bots.map((bot) => ({ ...bot, where: 'cloud' })),
+            server: which,
+            bots: bots.map((bot) => ({ ...bot, where: which })),
             quota
           });
         }
@@ -724,7 +736,7 @@ export class Engine extends EventEmitter {
           const { bots, quota } = await client.listBots();
           await this.refreshAccount(which);
           this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
-          return this.emitEvent({ type: 'cloudBots', bots, quota });
+          return this.emitEvent({ type: 'cloudBots', server: which, bots, quota });
         }
 
         case 'signOut': {
@@ -734,10 +746,8 @@ export class Engine extends EventEmitter {
           // sign in somebody else's limits.
           await this.store.setSettings({ plan: null, quota: null, selling: false });
           await this.saveCloud({ server: which, token: null, email: null });
-          if (which === 'self') {
-            return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
-          }
-          return this.emitEvent({ type: 'cloudBots', bots: [], quota: null });
+          this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+          return this.emitEvent({ type: 'cloudBots', server: which, bots: [], quota: null });
         }
 
         case 'serverInfo': {
@@ -779,7 +789,7 @@ export class Engine extends EventEmitter {
           // list is re-read rather than assumed unchanged.
           try {
             const { bots, quota } = await this.cloud(which).listBots();
-            this.emitEvent({ type: 'cloudBots', bots, quota });
+            this.emitEvent({ type: 'cloudBots', server: which, bots, quota });
           } catch {
             /* the plan change succeeded; the list will refresh on next visit */
           }
@@ -792,33 +802,46 @@ export class Engine extends EventEmitter {
         }
 
         case 'cloudBots': {
-          const { bots, quota } = await this.cloud().listBots();
-          return this.emitEvent({ type: 'cloudBots', bots, quota });
+          const which = this.serverFor(command);
+          const { bots, quota } = await this.cloud(which).listBots();
+          return this.emitEvent({ type: 'cloudBots', server: which, bots, quota });
         }
 
         case 'cloudAddBot': {
-          const client = this.cloud();
+          const which = this.serverFor(command);
+          const client = this.cloud(which);
           const bot = await client.createBot(command.bot ?? {});
+          this.emitEvent({ type: 'cloudBots', server: which, bots: [bot], quota: null, added: true });
+          if (command.requestId) {
+            this.emitEvent({ type: 'botSaved', requestId: String(command.requestId), id: bot.id });
+          }
           if (command.start !== false) await client.startBot(bot.id);
-          this.emitEvent({ type: 'cloudBots', bots: [bot], quota: null, added: true });
           return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
         }
 
-        case 'cloudStart':
-          await this.cloud().startBot(command.id);
-          return this.emitEvent({ type: 'cloudAction', id: command.id, action: 'start' });
+        case 'cloudStart': {
+          const which = this.serverFor(command);
+          await this.cloud(which).startBot(command.id);
+          return this.emitEvent({ type: 'cloudAction', server: which, id: command.id, action: 'start' });
+        }
 
-        case 'cloudStop':
-          await this.cloud().stopBot(command.id);
-          return this.emitEvent({ type: 'cloudAction', id: command.id, action: 'stop' });
+        case 'cloudStop': {
+          const which = this.serverFor(command);
+          await this.cloud(which).stopBot(command.id);
+          return this.emitEvent({ type: 'cloudAction', server: which, id: command.id, action: 'stop' });
+        }
 
-        case 'cloudRemove':
-          await this.cloud().removeBot(command.id);
-          return this.emitEvent({ type: 'cloudRemoved', id: command.id });
+        case 'cloudRemove': {
+          const which = this.serverFor(command);
+          await this.cloud(which).removeBot(command.id);
+          return this.emitEvent({ type: 'cloudRemoved', server: which, id: command.id });
+        }
 
-        case 'cloudChat':
-          await this.cloud().sendChat(command.id, String(command.text ?? ''));
+        case 'cloudChat': {
+          const which = this.serverFor(command);
+          await this.cloud(which).sendChat(command.id, String(command.text ?? ''));
           return null;
+        }
 
         default:
           throw new Error(`Unknown command: ${command.t}`);
@@ -830,7 +853,12 @@ export class Engine extends EventEmitter {
           // signIn and redeemKey do.
       }
     } catch (error) {
-      this.emitEvent({ type: 'error', message: error.message, command: command?.t ?? null });
+      this.emitEvent({
+        type: 'error',
+        message: error.message,
+        command: command?.t ?? null,
+        ...(command?.requestId ? { requestId: String(command.requestId) } : {})
+      });
       return null;
     }
   }

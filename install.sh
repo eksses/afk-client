@@ -33,6 +33,13 @@ DATA_DIR="/var/lib/afk-studio"
 CONFIG_DIR="/etc/afk-studio"
 DEFAULT_PORT=4000
 REPO_URL="${AFK_REPO:-https://github.com/eksses/afk-client.git}"
+REPO_BRANCH="${AFK_REPO_BRANCH:-}"
+# `curl …/install.sh | bash` has no package.json beside it. Keep this stamped
+# with the manifests by scripts/set-version.mjs so that path can still name the
+# version it is about to install.
+INSTALLER_VERSION="1.2.0"
+SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+CLONE_DIR=""
 
 # ── Output ────────────────────────────────────────────────────────────────
 # Colour only when a person is watching; `| tee` or CI gets plain lines.
@@ -140,6 +147,60 @@ done
 
 [ "$(id -u)" -eq 0 ] || die "Run it with sudo: sudo ./install.sh"
 
+# These are used before the main question flow as well: version-downgrade and
+# uninstall confirmations must exist before either branch can run.
+# ── Questions ─────────────────────────────────────────────────────────────
+read_tty() { # read a line from the terminal even when the script arrives on stdin
+  read -r "$1" </dev/tty 2>/dev/null || true
+}
+
+ask_text() { # ask_text <var> <prompt> <default>
+  local __var="$1" __prompt="$2" __default="${3:-}" __answer=""
+  if [ "$ASSUME_YES" -eq 1 ]; then printf -v "$__var" '%s' "$__default"; return; fi
+  ask "$__prompt"
+  if [ -n "$__default" ]; then printf '  %s[%s]%s ' "$DIM" "$__default" "$RESET"; else printf '  '; fi
+  read_tty __answer
+  [ -z "$__answer" ] && __answer="$__default"
+  printf -v "$__var" '%s' "$__answer"
+}
+
+ask_choice() { # ask_choice <var> <prompt> <option...>; answer is the chosen number
+  local __var="$1" __prompt="$2"; shift 2
+  local __options=("$@") __pick="" __i
+  if [ "$ASSUME_YES" -eq 1 ]; then printf -v "$__var" '1'; return; fi
+  ask "$__prompt"
+  for __i in "${!__options[@]}"; do
+    printf '  %s%d)%s %s\n' "$B" "$((__i + 1))" "$RESET" "${__options[$__i]}"
+  done
+  while true; do
+    printf '\n  Pick 1-%d %s[1]%s ' "${#__options[@]}" "$DIM" "$RESET"
+    read_tty __pick
+    [ -z "$__pick" ] && __pick=1
+    if [[ "$__pick" =~ ^[0-9]+$ ]] && [ "$__pick" -ge 1 ] && [ "$__pick" -le "${#__options[@]}" ]; then
+      printf -v "$__var" '%s' "$__pick"; return
+    fi
+    warn "That is not one of the numbers above."
+  done
+}
+
+ask_secret() { # hidden input for the admin password
+  local __var="$1" __prompt="$2" __answer=""
+  ask "$__prompt"
+  printf '  '
+  if ! IFS= read -r -s __answer </dev/tty 2>/dev/null; then __answer=""; fi
+  printf '\n'
+  printf -v "$__var" '%s' "$__answer"
+}
+
+banner() {
+  say ""
+  say "  ${B}AFK Studio${RESET}"
+  say "  ${DIM}Keeps Minecraft servers awake. Self-hosted installer.${RESET}"
+  say ""
+  say "  ${DIM}One process serves the app and the API. Nothing is installed"
+  say "  until you confirm the summary at the end.${RESET}"
+}
+
 # In a container without systemd there is no service to manage. Everything
 # else still works, so say so now instead of failing three minutes later.
 HAS_SYSTEMD=0
@@ -224,15 +285,79 @@ service_active() {
   [ "$HAS_SYSTEMD" -eq 1 ] && systemctl is-active --quiet "$SERVICE" 2>/dev/null
 }
 
-# The version this script would install, read from the code it is going to copy.
+# Read a version from a manifest without treating a missing/malformed file as
+# a version. The installer has a stamped fallback for pipe mode, where there is
+# deliberately no checkout next to the script.
+manifest_version() {
+  local file="$1" version
+  [ -f "$file" ] || return 1
+  version="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$file" | head -1)"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s' "$version"
+}
+
+github_repo_slug() {
+  local repo
+  case "$REPO_URL" in
+    https://github.com/*) repo="${REPO_URL#https://github.com/}" ;;
+    http://github.com/*) repo="${REPO_URL#http://github.com/}" ;;
+    ssh://git@github.com/*) repo="${REPO_URL#ssh://git@github.com/}" ;;
+    git@github.com:*) repo="${REPO_URL#git@github.com:}" ;;
+    *) return 1 ;;
+  esac
+  repo="${repo%/}"
+  repo="${repo%.git}"
+  [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || return 1
+  printf '%s' "$repo"
+}
+
+remote_repo_version() {
+  local slug branch metadata body version
+  slug="$(github_repo_slug)" || return 1
+  branch="$REPO_BRANCH"
+  if [ -z "$branch" ]; then
+    if [ "$slug" = "eksses/afk-client" ]; then
+      branch="main"
+    else
+      command -v curl >/dev/null 2>&1 || return 1
+      metadata="$(curl -fsSL --max-time 10 "https://api.github.com/repos/${slug}" 2>/dev/null)" || return 1
+      branch="$(printf '%s\n' "$metadata" | sed -n 's/^[[:space:]]*"default_branch"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    fi
+  fi
+  [[ "$branch" =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
+  command -v curl >/dev/null 2>&1 || return 1
+  body="$(curl -fsSL --max-time 10 "https://raw.githubusercontent.com/${slug}/${branch}/package.json" 2>/dev/null)" || return 1
+  version="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s' "$version"
+}
+
+# The version this script would install. A real checkout supplies its manifest;
+# a piped script uses its stamped version; running the copy inside INSTALL_DIR
+# fetches the current repository version instead of mistaking the old install
+# for the new source.
 script_version() {
-  local dir
-  dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  local file="$dir/package.json"
-  [ -f "$file" ] || { printf 'unknown'; return; }
-  local v
-  v="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$file" | head -1)"
-  printf '%s' "${v:-unknown}"
+  local dir="" version=""
+  if [ -n "$SCRIPT_PATH" ]; then
+    dir="$(cd -- "$(dirname -- "$SCRIPT_PATH")" 2>/dev/null && pwd -P)" || dir=""
+  fi
+  if [ -n "$dir" ] && [ -d "$INSTALL_DIR" ] && [ "$dir" -ef "$INSTALL_DIR" ]; then
+    # This script is inside the old install; the current repository is the
+    # source that will actually be cloned, so never report the old manifest.
+    version="$(remote_repo_version)" || die "Could not determine the version in $REPO_URL. Check the connection and try again."
+  elif [ -n "$dir" ]; then
+    version="$(manifest_version "$dir/package.json" || true)"
+    if [ -z "$version" ]; then
+      version="$(remote_repo_version)" || die "Could not determine the version in $REPO_URL. Check the connection and try again."
+    fi
+  elif [ -n "${AFK_REPO:-}" ] || [ -n "$REPO_BRANCH" ]; then
+    version="$(remote_repo_version)" || die "Could not determine the version in $REPO_URL. Check the connection and try again."
+  else
+    # The script and its fallback are stamped together at release time.
+    version="$INSTALLER_VERSION"
+  fi
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Could not determine a valid version to install."
+  printf '%s' "$version"
 }
 
 version_gt() {
@@ -244,7 +369,6 @@ version_gt() {
   [ "$newest" = "$1" ]
 }
 
-SCRIPT_VERSION="$(script_version)"
 # Two different things can be here, and conflating them is how an uninstall
 # turns into a mysterious "upgrade" on the next run:
 #
@@ -315,6 +439,12 @@ if [ "$MODE" = "status" ]; then
   fi
   say ""
   exit 0
+fi
+
+# --status and removal do not need a target version. For install/upgrade, resolve
+# it now that we know the script is doing work, before showing the confirmation.
+if [ "$MODE" != "uninstall" ] && [ "$MODE" != "purge" ]; then
+  SCRIPT_VERSION="$(script_version)"
 fi
 
 # With no flag, decide between install and upgrade. Nobody should have to know
@@ -477,58 +607,6 @@ if [ "$MODE" = "uninstall" ] || [ "$MODE" = "purge" ]; then
   say ""
   exit 0
 fi
-
-# ── Questions ─────────────────────────────────────────────────────────────
-read_tty() { # read a line from the terminal even when the script arrives on stdin
-  read -r "$1" </dev/tty 2>/dev/null || true
-}
-
-ask_text() { # ask_text <var> <prompt> <default>
-  local __var="$1" __prompt="$2" __default="${3:-}" __answer=""
-  if [ "$ASSUME_YES" -eq 1 ]; then printf -v "$__var" '%s' "$__default"; return; fi
-  ask "$__prompt"
-  if [ -n "$__default" ]; then printf '  %s[%s]%s ' "$DIM" "$__default" "$RESET"; else printf '  '; fi
-  read_tty __answer
-  [ -z "$__answer" ] && __answer="$__default"
-  printf -v "$__var" '%s' "$__answer"
-}
-
-ask_choice() { # ask_choice <var> <prompt> <option...>; answer is the chosen number
-  local __var="$1" __prompt="$2"; shift 2
-  local __options=("$@") __pick="" __i
-  if [ "$ASSUME_YES" -eq 1 ]; then printf -v "$__var" '1'; return; fi
-  ask "$__prompt"
-  for __i in "${!__options[@]}"; do
-    printf '  %s%d)%s %s\n' "$B" "$((__i + 1))" "$RESET" "${__options[$__i]}"
-  done
-  while true; do
-    printf '\n  Pick 1-%d %s[1]%s ' "${#__options[@]}" "$DIM" "$RESET"
-    read_tty __pick
-    [ -z "$__pick" ] && __pick=1
-    if [[ "$__pick" =~ ^[0-9]+$ ]] && [ "$__pick" -ge 1 ] && [ "$__pick" -le "${#__options[@]}" ]; then
-      printf -v "$__var" '%s' "$__pick"; return
-    fi
-    warn "That is not one of the numbers above."
-  done
-}
-
-ask_secret() { # hidden input for the admin password
-  local __var="$1" __prompt="$2" __answer=""
-  ask "$__prompt"
-  printf '  '
-  if ! IFS= read -r -s __answer </dev/tty 2>/dev/null; then __answer=""; fi
-  printf '\n'
-  printf -v "$__var" '%s' "$__answer"
-}
-
-banner() {
-  say ""
-  say "  ${B}AFK Studio${RESET}"
-  say "  ${DIM}Keeps Minecraft servers awake. Self-hosted installer.${RESET}"
-  say ""
-  say "  ${DIM}One process serves the app and the API. Nothing is installed"
-  say "  until you confirm the summary at the end.${RESET}"
-}
 
 # ── Main flow ─────────────────────────────────────────────────────────────
 banner
@@ -807,34 +885,101 @@ fi
 mkdir -p "$INSTALL_DIR" "$DATA_DIR" "$CONFIG_DIR"
 ok "Folders ready"
 
+# A replacement is a sync, not a merge: stale files from a previous release
+# must go away, while npm's cache of installed packages stays in place.
+source_overlaps_install() {
+  local source="$1" source_real install_real source_prefix install_prefix
+  [ -d "$source" ] && [ -d "$INSTALL_DIR" ] || return 1
+  source_real="$(cd -- "$source" 2>/dev/null && pwd -P)" || return 1
+  install_real="$(cd -- "$INSTALL_DIR" 2>/dev/null && pwd -P)" || return 1
+  source_prefix="${source_real%/}/"
+  install_prefix="${install_real%/}/"
+  case "$source_prefix" in "$install_prefix"*) return 0 ;; esac
+  case "$install_prefix" in "$source_prefix"*) return 0 ;; esac
+  return 1
+}
+
+clear_install_tree_except_node_modules() {
+  local entry dotglob_was_set=0 nullglob_was_set=0
+  shopt -q dotglob && dotglob_was_set=1 || true
+  shopt -q nullglob && nullglob_was_set=1 || true
+  shopt -s dotglob nullglob
+  for entry in "$INSTALL_DIR"/*; do
+    [ "$entry" = "$INSTALL_DIR/node_modules" ] && continue
+    rm -rf -- "$entry"
+  done
+  [ "$dotglob_was_set" -eq 1 ] || shopt -u dotglob
+  [ "$nullglob_was_set" -eq 1 ] || shopt -u nullglob
+}
+
+copy_install_tree() {
+  local source="$1"
+  [ -d "$source" ] || return 1
+  # This is a hard stop as well as the selection check below: never archive a
+  # directory into itself, a child of it, or its parent (a growing tar input).
+  if source_overlaps_install "$source"; then return 1; fi
+  clear_install_tree_except_node_modules
+  tar -C "$source" \
+    --exclude=node_modules --exclude=.git --exclude=.tmp-clone \
+    --exclude=server/data --exclude=client/dist --exclude=server/dist \
+    --exclude=server/public --exclude=dist -cf - . \
+    | tar -C "$INSTALL_DIR" -xf - || return 1
+}
+
+cleanup_clone() {
+  if [ -n "${CLONE_DIR:-}" ] && [ -d "$CLONE_DIR" ]; then
+    rm -rf -- "$CLONE_DIR"
+  fi
+}
+
 # ── Code ──────────────────────────────────────────────────────────────────
 step "Application"
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ "${UPGRADING:-0}" -eq 1 ]; then
-  # Code from the old version must not linger beside the new version: a file
-  # that no longer exists upstream would otherwise stay on disk and keep being
-  # imported. node_modules is kept, so the upgrade stays quick.
-  rm -rf "${INSTALL_DIR}/server/dist" "${INSTALL_DIR}/server/public" \
-         "${INSTALL_DIR}/client/dist" "${INSTALL_DIR}/dist"
-  ok "Old build output cleared ${DIM}(database and settings untouched)${RESET}"
+SRC_DIR=""
+if [ -n "$SCRIPT_PATH" ]; then
+  SRC_DIR="$(cd -- "$(dirname -- "$SCRIPT_PATH")" 2>/dev/null && pwd -P)" || SRC_DIR=""
 fi
-if [ -f "$SRC_DIR/package.json" ] && [ -d "$SRC_DIR/server" ]; then
-  info "installing from this checkout ($SRC_DIR)"
-  tar -C "$SRC_DIR" \
-    --exclude=node_modules --exclude=.git --exclude=server/data --exclude=client/dist \
-    --exclude=dist --exclude=server/dist -cf - . | tar -C "$INSTALL_DIR" -xf -
-  ok "Copied into $INSTALL_DIR"
-else
+# A user may run /opt/afk-studio/install.sh directly. That file is from the old
+# install, not a checkout to copy; get fresh source outside the destination.
+if [ -n "$SRC_DIR" ] && source_overlaps_install "$SRC_DIR"; then
+  info "The installer is inside or overlaps $INSTALL_DIR; refreshing from $REPO_URL instead."
+  SRC_DIR=""
+fi
+if [ -z "$SRC_DIR" ] || [ ! -f "$SRC_DIR/package.json" ] || [ ! -d "$SRC_DIR/server" ]; then
   have git || die "git is needed to download the app."
   info "cloning $REPO_URL"
-  rm -rf "${INSTALL_DIR:?}/.tmp-clone"
-  git clone --depth 1 "$REPO_URL" "${INSTALL_DIR}/.tmp-clone" >/dev/null 2>&1 || die "Could not clone the repository."
-  shopt -s dotglob
-  mv "${INSTALL_DIR}/.tmp-clone/"* "$INSTALL_DIR/"
-  shopt -u dotglob
-  rm -rf "${INSTALL_DIR}/.tmp-clone"
-  ok "Downloaded into $INSTALL_DIR"
+  CLONE_DIR="$(mktemp -d "/tmp/afk-studio-source.XXXXXX")" || die "Could not create a temporary source directory."
+  trap cleanup_clone EXIT
+  if [ -n "$REPO_BRANCH" ]; then
+    git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 \
+      || die "Could not clone $REPO_URL at branch $REPO_BRANCH."
+  else
+    git clone --depth 1 "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 \
+      || die "Could not clone the repository."
+  fi
+  SRC_DIR="$CLONE_DIR"
 fi
+
+[ -f "$SRC_DIR/package.json" ] && [ -d "$SRC_DIR/server" ] \
+  || die "The source at $SRC_DIR is not an AFK Studio checkout."
+SOURCE_VERSION="$(manifest_version "$SRC_DIR/package.json")" \
+  || die "Could not read the source version from $SRC_DIR/package.json."
+[ "$SOURCE_VERSION" = "$SCRIPT_VERSION" ] \
+  || die "The source changed while this installer was running (expected $SCRIPT_VERSION, found $SOURCE_VERSION). Run the installer again."
+if source_overlaps_install "$SRC_DIR"; then
+  die "Refusing to copy from a source that overlaps $INSTALL_DIR; the checkout must be separate."
+fi
+
+if [ "${UPGRADING:-0}" -eq 1 ] && [ "$HAS_SYSTEMD" -eq 1 ] && service_active; then
+  # Do not let the old process race the replacement or restart against a
+  # half-copied tree. It will be started and checked after the new build.
+  systemctl stop "$SERVICE" 2>/dev/null \
+    || die "Could not stop $SERVICE before replacing its code. Application files were not replaced."
+fi
+
+if ! copy_install_tree "$SRC_DIR"; then
+  die "Could not replace the application files from $SRC_DIR."
+fi
+ok "Application code replaced in $INSTALL_DIR${DIM} (node_modules kept)${RESET}"
 
 cd "$INSTALL_DIR"
 info "installing dependencies (a few minutes on a small server)"
@@ -1017,13 +1162,15 @@ fi
 # Wait for the API to answer, so the summary is not a guess.
 READY=0
 for _ in $(seq 1 40); do
-  if curl -fsS "http://127.0.0.1:${PORT}/api/status" >/dev/null 2>&1; then READY=1; break; fi
+  if service_active && [ "$(running_version)" = "$SCRIPT_VERSION" ]; then READY=1; break; fi
   sleep 1
 done
 if [ "$READY" -eq 1 ]; then
-  ok "API answered on port $PORT"
+  ok "API answered on port $PORT with version $SCRIPT_VERSION"
 else
-  warn "It has not answered yet. Check: journalctl -u $SERVICE -n 40 --no-pager"
+  systemctl status "$SERVICE" --no-pager 2>/dev/null || true
+  journalctl -u "$SERVICE" -n 40 --no-pager 2>/dev/null || true
+  die "The service did not become ready on port $PORT with version $SCRIPT_VERSION. Review the service logs above before retrying."
 fi
 fi
 

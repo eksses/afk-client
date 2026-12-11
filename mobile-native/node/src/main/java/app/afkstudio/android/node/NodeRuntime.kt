@@ -60,10 +60,15 @@ object NodeRuntime {
             projectPath = project
             val library = File(app.applicationInfo.nativeLibraryDir, "libnode.so")
             if (!library.exists()) error("libnode.so is missing for this device's CPU.")
+            val privateData = app.filesDir.resolve(".afk-studio")
+            check(privateData.mkdirs() || privateData.isDirectory) {
+                "Could not create the app-private bot storage directory."
+            }
             val code = nativeStart(
                 arrayOf("node", File(project, "index.js").absolutePath, port.toString()),
                 project.absolutePath,
                 app.filesDir.absolutePath,
+                privateData.absolutePath,
                 true
             )
             if (code != 0) error("nativeStart returned $code")
@@ -150,6 +155,7 @@ object NodeRuntime {
     private external fun nativeStart(
         arguments: Array<String>,
         modulesPath: String,
+        homeDir: String,
         dataDir: String,
         logToLogcat: Boolean
     ): Int

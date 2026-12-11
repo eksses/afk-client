@@ -141,6 +141,44 @@ test('the store survives a corrupt file', async () => {
   }
 });
 
+test('a phone bot is acknowledged after save and survives an engine restart', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const first = new Engine({ dataDir: dir });
+    await first.init();
+    const events = [];
+    first.on('event', (event) => events.push(event));
+
+    await first.handle({
+      t: 'addBot',
+      requestId: 'phone-save-1',
+      start: false,
+      bot: {
+        address: 'play.example.net',
+        username: 'AFK_Keeper',
+        name: 'Saved phone bot',
+        password: 'private-password'
+      }
+    });
+
+    const acknowledgement = events.find((event) => event.type === 'botSaved');
+    assert.equal(acknowledgement?.requestId, 'phone-save-1');
+    const added = events.find((event) => event.type === 'bots');
+    assert.equal(added?.bots?.length, 1);
+    assert.equal(added.bots[0].name, 'Saved phone bot');
+
+    // A fresh engine is the process-restart boundary used by Android. It must
+    // read the same private data directory rather than an in-memory list.
+    const restarted = new Engine({ dataDir: dir });
+    await restarted.init();
+    assert.equal(restarted.botList().length, 1);
+    assert.equal(restarted.botList()[0].name, 'Saved phone bot');
+    assert.equal(restarted.store.getBot(restarted.botList()[0].id).password, 'private-password');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('bots save, update and remove', async () => {
   const { dir, cleanup } = await tempDir();
   try {
@@ -445,6 +483,29 @@ test('servers: each one keeps its own sign-in', async () => {
   assert.equal(cloud.officialSignedIn, true, 'official survived');
   assert.equal(cloud.selfSignedIn, false);
   await cleanup();
+});
+
+test('servers: an official token does not sign in to Mine', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    await engine.setSelfHost('https://mine.example.com');
+    await engine.saveCloud({ server: 'official', token: 'official-token', email: 'a@b.test' });
+
+    const events = [];
+    engine.on('event', (event) => events.push(event));
+    await engine.useServer('self');
+
+    assert.equal(engine.cloudSettings().officialSignedIn, true);
+    assert.equal(engine.cloudSettings().signedIn, false);
+    assert.equal(engine.cloudSettings().selfSignedIn, false);
+    const empty = events.find((event) => event.type === 'cloudBots');
+    assert.equal(empty.server, 'self');
+    assert.deepEqual(empty.bots, []);
+  } finally {
+    await cleanup();
+  }
 });
 
 test('servers: switching is refused until a self-hosted address exists', async () => {

@@ -20,7 +20,8 @@ class BotStore : ViewModel() {
     data class Ui(
         val ready: Boolean = false,
         val bots: List<Bot> = emptyList(),
-        val cloudBots: List<Bot> = emptyList(),
+        val officialBots: List<Bot> = emptyList(),
+        val selfBots: List<Bot> = emptyList(),
         val servers: List<Server> = emptyList(),
         val presets: List<Preset> = emptyList(),
         val cloud: CloudState = CloudState(),
@@ -46,6 +47,15 @@ class BotStore : ViewModel() {
          */
         val serverInfo: Map<String, Map<String, Any?>> = emptyMap()
     ) {
+        /** The list for whichever cloud server the engine currently targets. */
+        val cloudBots: List<Bot> get() = if (cloud.activeServer == "self") selfBots else officialBots
+
+        fun botsFor(where: Where): List<Bot> = when (where) {
+            Where.PHONE -> bots
+            Where.CLOUD -> officialBots
+            Where.SELF -> selfBots
+        }
+
         val phoneOnline: Int get() = bots.count { it.status == Status.ONLINE }
         val phoneRunning: Int get() = bots.count { it.isRunning }
     }
@@ -202,26 +212,38 @@ class BotStore : ViewModel() {
                 "cloud" -> current.copy(cloud = Json.cloud(event.optJSONObject("cloud")))
 
                 "cloudBots" -> {
-                    val incoming = Json.bots(event.optJSONArray("bots"), Where.CLOUD)
-                    current.copy(
-                        cloudBots = if (event.optBoolean("added")) current.cloudBots + incoming else incoming
-                    )
+                    val server = event.optString("server").ifEmpty { current.cloud.activeServer }
+                    val where = if (server == "self") Where.SELF else Where.CLOUD
+                    val incoming = Json.bots(event.optJSONArray("bots"), where)
+                    val existing = if (server == "self") current.selfBots else current.officialBots
+                    val updated = if (event.optBoolean("added")) {
+                        (existing.filterNot { old -> incoming.any { it.id == old.id } } + incoming)
+                    } else incoming
+                    if (server == "self") current.copy(selfBots = updated) else current.copy(officialBots = updated)
                 }
 
                 "cloudAction" -> {
                     val id = event.optString("id")
+                    val server = event.optString("server").ifEmpty { current.cloud.activeServer }
                     val started = event.optString("action") == "start"
-                    current.copy(
-                        cloudBots = current.cloudBots.map {
+                    val update: (List<Bot>) -> List<Bot> = { list ->
+                        list.map {
                             if (it.id != id) it
                             else it.copy(status = if (started) Status.CONNECTING else Status.OFFLINE)
                         }
-                    )
+                    }
+                    if (server == "self") current.copy(selfBots = update(current.selfBots))
+                    else current.copy(officialBots = update(current.officialBots))
                 }
 
-                "cloudRemoved" -> current.copy(
-                    cloudBots = current.cloudBots.filter { it.id != event.optString("id") }
-                )
+                "cloudRemoved" -> {
+                    val server = event.optString("server").ifEmpty { current.cloud.activeServer }
+                    if (server == "self") {
+                        current.copy(selfBots = current.selfBots.filter { it.id != event.optString("id") })
+                    } else {
+                        current.copy(officialBots = current.officialBots.filter { it.id != event.optString("id") })
+                    }
+                }
 
                 "error" -> current.copy(notice = event.optString("message").ifEmpty { "Something went wrong." })
 

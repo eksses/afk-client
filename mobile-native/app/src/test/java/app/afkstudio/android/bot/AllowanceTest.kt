@@ -98,6 +98,32 @@ class AllowanceTest {
     }
 
     @Test
+    fun `a self-hosted session is not an official session`() {
+        // Older engine builds only carried signedIn for the active server.
+        // Visiting Mine must not make Official appear authenticated.
+        val cloud = Json.cloud(
+            JSONObject("""{"activeServer":"self","signedIn":true}""")
+        )
+
+        assertTrue(cloud.activeSignedIn)
+        assertFalse(cloud.officialSignedIn)
+    }
+
+    @Test
+    fun `explicit server sessions stay independent`() {
+        val cloud = Json.cloud(
+            JSONObject(
+                """{"activeServer":"self","signedIn":true,
+                   "officialSignedIn":false,"selfSignedIn":true}"""
+            )
+        )
+
+        assertTrue(cloud.activeSignedIn)
+        assertFalse(cloud.officialSignedIn)
+        assertTrue(cloud.selfSignedIn)
+    }
+
+    @Test
     fun `missing quota keys do not crash the parse`() {
         val cloud = Json.cloud(JSONObject("""{"quota":{},"plan":"pro"}"""))
         assertEquals(0, cloud.allowance?.cloudBots)

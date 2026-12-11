@@ -19,6 +19,11 @@ if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
 
 const files = [
   'package.json',
+  // The client is in this list because it was not, and it drifted: it still said
+  // 1.0.0 while everything else shipped 1.1.1, and the About panel read from it.
+  // A version that only some of the manifests share is a version somebody will
+  // eventually report in a bug.
+  'client/package.json',
   'desktop/package.json',
   'server/package.json',
   'mobile-native/engine/package.json',
@@ -38,6 +43,21 @@ for (const file of files) {
   json.version = version;
   await writeFile(full, `${JSON.stringify(json, null, 2)}\n`, 'utf8');
   console.log(`  ${file} → ${version}`);
+}
+
+// In `curl …/install.sh | bash` there is no package.json beside the installer.
+// Stamp its fallback too, so the upgrade confirmation never has to say
+// "unknown". Local checkouts still read their own package.json.
+const installerPath = path.resolve('install.sh');
+const installerText = await readFile(installerPath, 'utf8');
+const installerVersionLine = /^INSTALLER_VERSION="[^"]*"$/m;
+if (!installerVersionLine.test(installerText)) {
+  throw new Error('install.sh is missing its INSTALLER_VERSION fallback');
+}
+const installerNext = installerText.replace(installerVersionLine, `INSTALLER_VERSION="${version}"`);
+if (installerNext !== installerText) {
+  await writeFile(installerPath, installerNext, 'utf8');
+  console.log(`  install.sh → ${version}`);
 }
 
 // Tauri reads its own version from the manifest, and that is what the installer

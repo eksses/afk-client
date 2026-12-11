@@ -110,7 +110,13 @@ class ServersActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         EngineLink.hello()
-        EngineLink.cloudBots()
+        val cloud = store.state.value.cloud
+        if (cloud.officialSignedIn && !cloud.officialUrl.isNullOrBlank()) {
+            EngineLink.cloudBots("official")
+        }
+        if (cloud.selfSignedIn && !cloud.selfHostUrl.isNullOrBlank()) {
+            EngineLink.cloudBots("self")
+        }
         if (focus == "self") {
             binding.selfUrl.requestFocus()
             Chrome.showKeyboard(this, binding.selfUrl)
