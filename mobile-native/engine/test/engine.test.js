@@ -547,3 +547,187 @@ test('a refused sign-in comes back as a sentence, not silence', async () => {
 
   await new Promise((resolve) => server.close(resolve));
 });
+
+/**
+ * Redeeming a key, against a stub server.
+ *
+ * Money is manual — the operator takes it and issues a key — so this path is the
+ * entire paid interaction on the phone. What is tested here is mostly what
+ * happens when it goes wrong, because a key that has been used, cancelled or
+ * mistyped must say which, and must not silently leave the screen waiting.
+ */
+async function stubServer(handler) {
+  const { createServer } = await import('node:http');
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { server, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function engineFor(url) {
+  const { Engine } = await import('../src/engine.js');
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'afk-redeem-'));
+  const engine = new Engine({ dataDir });
+  await engine.init();
+  engine.defaults = { ...engine.config(), officialUrl: url };
+  await engine.store.setSettings({ cloudToken: 'tok', cloudEmail: 'a@example.test', activeServer: 'official' });
+  const events = [];
+  engine.on('event', (event) => events.push(event));
+  return { engine, events };
+}
+
+test('a good key becomes a plan, and the phone knows it', async () => {
+  const calls = [];
+  const { server, url } = await stubServer((request, response) => {
+    calls.push(request.url);
+    const send = (code, body) => {
+      response.writeHead(code, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(body));
+    };
+    if (request.url.endsWith('/billing/license/activate')) {
+      return send(200, { user: { id: 'u1', plan: 'pro' } });
+    }
+    if (request.url.endsWith('/auth/me')) {
+      return send(200, {
+        user: { id: 'u1', plan: 'pro' },
+        selling: true,
+        quota: { unlimited: true, cloudBotSlots: 25, cloudBotsUsed: 0, minutesUsedToday: 0, minutesLimit: null }
+      });
+    }
+    if (request.url.endsWith('/bots')) return send(200, { bots: [], quota: null });
+    return send(404, { error: 'no' });
+  });
+
+  const { engine, events } = await engineFor(url);
+  // The key is lower-cased and spaced like a person pastes it; it must still work.
+  await engine.handle({ t: 'redeemKey', server: 'official', key: '  afk-7k2m-9qx4-pl8t ' });
+
+  const changed = events.find((event) => event.type === 'planChanged');
+  assert.ok(changed, 'accepting a key emits planChanged');
+  assert.equal(changed.plan, 'pro');
+
+  // And the state the screens read now carries the plan and the allowance.
+  const cloud = events.filter((event) => event.type === 'cloud').at(-1);
+  assert.equal(cloud.cloud.plan, 'pro');
+  assert.equal(cloud.cloud.selling, true);
+  assert.equal(cloud.cloud.quota.unlimited, true);
+
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('a refused key keeps the server\'s own words', async () => {
+  const { server, url } = await stubServer((request, response) => {
+    response.writeHead(request.url.includes('activate') ? 409 : 404, { 'content-type': 'application/json' });
+    response.end(
+      JSON.stringify(
+        request.url.includes('activate')
+          ? { error: 'That key has already been used on another account.' }
+          : { error: 'no' }
+      )
+    );
+  });
+
+  const { engine, events } = await engineFor(url);
+  await engine.handle({ t: 'redeemKey', server: 'official', key: 'AFK-AAAA-AAAA-AAAA' });
+
+  const problem = events.find((event) => event.type === 'problem');
+  assert.ok(problem, 'a refused key emits a problem');
+  assert.equal(problem.action, 'redeemKey', 'the screen can route it to the key field');
+  assert.match(problem.message, /already been used on another account/i);
+  // Nothing claimed a plan change.
+  assert.equal(events.some((event) => event.type === 'planChanged'), false);
+
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('an empty key is refused before a request is made', async () => {
+  let asked = 0;
+  const { server, url } = await stubServer((request, response) => {
+    asked += 1;
+    response.writeHead(404, { 'content-type': 'application/json' });
+    response.end('{}');
+  });
+
+  const { engine, events } = await engineFor(url);
+  await engine.handle({ t: 'redeemKey', server: 'official', key: '   ' });
+
+  assert.equal(asked, 0, 'an empty key costs no round trip');
+  assert.match(events.find((event) => event.type === 'problem').message, /type the key/i);
+
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('a server that sells nothing says so, and never offers a plan', async () => {
+  const { server, url } = await stubServer((request, response) => {
+    const send = (code, body) => {
+      response.writeHead(code, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(body));
+    };
+    if (request.url.endsWith('/auth/me')) {
+      // A single-tier install: everyone has the unlimited allowance.
+      return send(200, {
+        user: { id: 'u1', plan: 'free' },
+        selling: false,
+        paidTier: false,
+        quota: { unlimited: true, cloudBotSlots: 25, cloudBotsUsed: 0, minutesUsedToday: 0, minutesLimit: null }
+      });
+    }
+    return send(404, { error: 'no' });
+  });
+
+  const { engine, events } = await engineFor(url);
+  const account = await engine.refreshAccount('official');
+
+  assert.equal(account.selling, false);
+  // The plan field says "free" but the allowance is the unlimited one — which is
+  // exactly why the screens show the allowance and hide the plan when nothing is
+  // for sale.
+  assert.equal(account.quota.unlimited, true);
+  const cloud = events.filter((event) => event.type === 'cloud').at(-1);
+  assert.equal(cloud.cloud.selling, false);
+
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('the app is a user client: it never calls an admin route', async () => {
+  // Whoever runs a server has a console for it in a browser. The phone is for
+  // the person keeping their own bots online, and every admin route is a door
+  // that would need a permission check the app does not have. Rather than trust
+  // that nobody adds one later, the source is read here.
+  const { readdir, readFile } = await import('node:fs/promises');
+  const roots = ['../src', '../../app/src/main/java/app/afkstudio/android'];
+  const offenders = [];
+  const walk = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full);
+      } else if (/\.(js|kt)$/.test(entry.name)) {
+        const text = await readFile(full, 'utf8');
+        // A request path or command string reaching /admin is the thing to catch.
+        if (/['"`]\/admin/.test(text) || /put\(\s*"t"\s*,\s*"admin/.test(text)) {
+          offenders.push(full);
+        }
+      }
+    }
+  };
+  for (const root of roots) await walk(path.resolve(import.meta.dirname, root));
+  assert.deepEqual(offenders, [], `admin routes must not appear in the phone app: ${offenders.join(', ')}`);
+});
+
+test('signing out forgets the plan it no longer has', async () => {
+  const { server, url } = await stubServer((request, response) => {
+    response.writeHead(404, { 'content-type': 'application/json' });
+    response.end('{}');
+  });
+
+  const { engine } = await engineFor(url);
+  await engine.store.setSettings({ plan: 'pro', quota: { unlimited: true }, selling: true });
+  await engine.handle({ t: 'signOut', server: 'official' });
+
+  const cloud = engine.cloudSettings();
+  assert.equal(cloud.plan, null, 'the next account must not inherit a plan');
+  assert.equal(cloud.quota, null);
+  assert.equal(cloud.selling, false);
+
+  await new Promise((resolve) => server.close(resolve));
+});

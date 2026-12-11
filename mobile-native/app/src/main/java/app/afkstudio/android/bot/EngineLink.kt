@@ -122,6 +122,19 @@ object EngineLink {
 
     fun signOut(server: String) = send { put("t", "signOut"); put("server", server) }
 
+    /**
+     * Turn a key from whoever runs the server into a paid plan.
+     *
+     * Payment is manual — a transfer, a message, a handshake — and the operator
+     * issues the key. Nothing about money happens in this app; this is the one
+     * step where the server writes down that it happened.
+     */
+    fun redeemKey(server: String, key: String) = send {
+        put("t", "redeemKey")
+        put("server", server)
+        put("key", key)
+    }
+
     /** Switch which server the app is looking at. */
     /**
      * Ask a server what it allows, before the form is filled in.

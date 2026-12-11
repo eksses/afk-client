@@ -222,6 +222,24 @@
   <string name="account_scope_self">Your server · %1$s</string>
   <string name="account_scope_none">Add your own server address in Servers first.</string>
   <string name="account_closed">This server is not taking new accounts.</string>
+  <!-- Plan and key. Payment is manual: the operator takes the money and hands
+       over a key, so nothing here mentions a card, a checkout or a provider. -->
+  <string name="plan_title">Your plan</string>
+  <string name="plan_free">Free</string>
+  <string name="plan_pro">Pro</string>
+  <string name="plan_unknown">Checking…</string>
+  <string name="plan_free_line">Bots on this phone, plus one cloud bot.</string>
+  <string name="plan_pro_line">Unlimited cloud bots, no sponsor cards, proxy and alerts.</string>
+  <string name="plan_unlimited">Unlimited cloud bots</string>
+  <string name="plan_bots_used">%1$d of %2$d cloud bots</string>
+  <string name="plan_minutes_used">%1$d of %2$d minutes today</string>
+  <string name="plan_key_title">Have a key?</string>
+  <string name="plan_key_line">Whoever runs this server sells access by hand. Enter the key they gave you.</string>
+  <string name="plan_key_hint">AFK-XXXX-XXXX-XXXX</string>
+  <string name="plan_redeem">Use key</string>
+  <string name="plan_redeeming">Checking…</string>
+  <string name="plan_redeemed">You are on Pro now. Thank you.</string>
+  <string name="plan_key_empty">Type the key you were given.</string>
   <string name="account_note">Passwords are never stored on this phone. Only the session is, so signing in again on the next phone needs the password again.</string>
   <string name="sign_out_note">Signing out stops this phone from reaching the server. Bots keep running there.</string>
   <string name="creating">Creating…</string>

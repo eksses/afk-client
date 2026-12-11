@@ -156,9 +156,41 @@ export class CloudClient {
     return { token: payload?.token ?? null, user: payload?.user ?? null };
   }
 
+  /**
+   * The signed-in account, with what it is allowed this month.
+   *
+   * Returns the whole payload rather than just the user: the plan is decided by
+   * the server, and the allowance comes with it. A phone that worked the numbers
+   * out for itself would disagree with the server the first time an operator
+   * changed the free tier.
+   */
   async me() {
     const payload = await this.request('/auth/me');
-    return payload?.user ?? null;
+    if (!payload) return null;
+    return {
+      user: payload.user ?? null,
+      quota: payload.quota ?? null,
+      selling: Boolean(payload.selling ?? payload.paidTier)
+    };
+  }
+
+  /**
+   * Turn a key into a paid plan.
+   *
+   * Money never moves through this app: the operator takes it however they take
+   * it and hands over a key. This is only the step where the server writes the
+   * result down. A key works once, so a refusal here is not an invitation to
+   * retry — the server's sentence says which of the four things went wrong
+   * (not issued here, cancelled, already used, or a typo) and is shown as-is.
+   */
+  async redeem(key) {
+    const clean = String(key ?? '').trim().toUpperCase();
+    if (!clean) throw new CloudError('Type the key you were given.');
+    const payload = await this.request('/billing/license/activate', {
+      method: 'POST',
+      body: { key: clean }
+    });
+    return { user: payload?.user ?? null };
   }
 
   async listBots() {

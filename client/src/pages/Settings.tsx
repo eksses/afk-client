@@ -132,7 +132,9 @@ export function Settings() {
             </div>
             <div>
               <dt className="text-muted">Billing</dt>
-              <dd className="mt-0.5 text-ink">{billingEnabled ? 'Stripe connected' : 'Not configured'}</dd>
+              <dd className="mt-0.5 text-ink">
+                {billingEnabled ? 'Selling plans by hand' : 'Everyone gets the same access'}
+              </dd>
             </div>
           </dl>
         </Card>

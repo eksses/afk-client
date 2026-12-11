@@ -149,7 +149,7 @@ export function AdminProduct() {
               </p>
               <p className="mt-0.5 text-[12.5px] leading-snug text-muted">
                 {selling
-                  ? 'A free tier and a paid tier. The free numbers below are enforced, and Pro is sold through Stripe.'
+                  ? 'A free tier and a paid tier. The free numbers below are enforced, and Pro is granted by a key you issue after the money reaches you.'
                   : 'Every account gets every feature. No plan is shown anywhere, and the free-tier numbers below are not applied — there is nothing to upgrade to.'}
               </p>
             </div>

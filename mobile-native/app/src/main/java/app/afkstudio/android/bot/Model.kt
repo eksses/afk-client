@@ -121,6 +121,24 @@ data class RefreshHours(val config: Int = 48, val servers: Int = 168)
  * an address only they know. Each carries its own session, so adding one never
  * signs you out of the other.
  */
+/**
+ * What this account is allowed, as the server last said so.
+ *
+ * Kept as plain numbers rather than derived from the plan name, because the
+ * allowance is decided by the server: on an install that sells nothing everybody
+ * has the unlimited one whatever the plan field says.
+ */
+data class Allowance(
+    val unlimited: Boolean = false,
+    val cloudBots: Int = 0,
+    val cloudBotsUsed: Int = 0,
+    val minutesToday: Int = 0,
+    val minutesLimit: Int? = null
+) {
+    /** "3 of 1 bots" would be nonsense, so the caller gets a sentence, not maths. */
+    val minutesLeft: Int? get() = minutesLimit?.let { (it - minutesToday).coerceAtLeast(0) }
+}
+
 data class CloudState(
     val url: String? = null,
     val officialUrl: String? = null,
@@ -130,8 +148,22 @@ data class CloudState(
     val signedIn: Boolean = false,
     val officialSignedIn: Boolean = false,
     val selfSignedIn: Boolean = false,
-    val selfEmail: String? = null
+    val selfEmail: String? = null,
+    /**
+     * The plan the server reported, or null before it has been asked.
+     *
+     * Null is not "free": it means the phone does not know yet, and a screen that
+     * renders it as "free" would tell somebody with a paid account that they are
+     * not paying.
+     */
+    val plan: String? = null,
+    val allowance: Allowance? = null,
+    /** Does this server sell plans? When not, a key is a dead end. */
+    val selling: Boolean = false
 ) {
+    /** True only when the server has actually confirmed the paid plan. */
+    val isPro: Boolean get() = plan == "pro"
+
     /** True when the server in use has a session. */
     val activeSignedIn: Boolean
         get() = if (activeServer == "self") selfSignedIn else officialSignedIn
@@ -277,7 +309,30 @@ object Json {
             signedIn = json.optBoolean("signedIn"),
             officialSignedIn = json.optBoolean("officialSignedIn") || json.optBoolean("signedIn"),
             selfSignedIn = json.optBoolean("selfSignedIn"),
-            selfEmail = text("selfEmail")
+            selfEmail = text("selfEmail"),
+            // Both may be absent: a server that has not been asked yet, or one
+            // version behind. Absent stays null rather than becoming "free".
+            plan = text("plan"),
+            allowance = allowance(json.optJSONObject("quota")),
+            selling = json.optBoolean("selling")
+        )
+    }
+
+    /**
+     * The allowance in the shape a screen can read.
+     *
+     * `minutesLimit` is deliberately nullable: null means "no limit" and is not
+     * the same as zero, which would render as a plan that has already run out.
+     */
+    fun allowance(json: JSONObject?): Allowance? {
+        if (json == null) return null
+        val limit = if (json.isNull("minutesLimit")) null else json.optInt("minutesLimit", 0)
+        return Allowance(
+            unlimited = json.optBoolean("unlimited"),
+            cloudBots = json.optInt("cloudBotSlots", 0),
+            cloudBotsUsed = json.optInt("cloudBotsUsed", 0),
+            minutesToday = json.optInt("minutesUsedToday", 0),
+            minutesLimit = limit
         )
     }
 }

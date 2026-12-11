@@ -16,6 +16,31 @@ that Mineflayer needs; everything you look at is plain Android views.
   as long as the ongoing notification is allowed to stay.
 - Dark and light, following the system. No third theme that pretends otherwise.
 
+## This app is a user client
+
+It is for the person keeping their own bots online. There is no admin console in
+it and there will not be one: whoever runs a server manages it in a browser, and
+every `/admin` route is a door that would need a permission check this app does
+not have. A test walks the sources and fails the build if an admin route ever
+appears here.
+
+## Plans and keys
+
+A server can sell plans or give everything away; the app does not decide which,
+it asks. When the server sells nothing, the plan never comes up — there is
+nothing to buy and no key to redeem.
+
+When it does sell, **Account** shows the plan and what it allows, and a key field.
+Payment is manual, always: the operator takes the money however they take it and
+issues a key, which is entered once. There is no card field, no checkout and no
+payment provider anywhere in this app or the server it talks to. A key that has
+been used, cancelled or mistyped is refused in the server's own words, which say
+which of those it was.
+
+The allowance shown is the server's numbers, not the app's arithmetic — a free
+account and a paid one differ by what the server will do, not by what the screen
+says.
+
 ## Where the server address comes from
 
 The cloud address is not compiled in. The app reads `defaults.json` from this
@@ -71,6 +96,7 @@ app/src/main/java/app/afkstudio/android/
   MainActivity.kt      the list: phone bots, cloud bots, one switch
   AddBotActivity.kt    address, name, behaviour
   DetailActivity.kt    chat and raw logs for one bot
+  AccountActivity.kt   sign in, create an account, plan and key
   SettingsActivity.kt  battery, notifications, cloud address, sign-in
   BotService.kt        foreground service that keeps the engine alive
   bot/                 engine protocol, state, storage, power helpers

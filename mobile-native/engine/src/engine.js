@@ -377,8 +377,42 @@ export class Engine extends EventEmitter {
       // address is added or removed.
       officialSignedIn: Boolean(settings.cloudToken && this.officialUrl()),
       selfSignedIn: Boolean(settings.selfToken && settings.selfHostUrl),
-      selfEmail: settings.selfEmail ?? null
+      selfEmail: settings.selfEmail ?? null,
+      // What the account is allowed, as the server last reported it. Null until
+      // the server has been asked, which is different from "no allowance" and
+      // must not be rendered as though it were.
+      plan: settings.plan ?? null,
+      quota: settings.quota ?? null,
+      // Does this server sell plans at all? When it does not, the phone must not
+      // mention upgrading: there is nothing to buy and no key to redeem.
+      selling: Boolean(settings.selling)
     };
+  }
+
+  /**
+   * Ask the server what this account is allowed and remember the answer.
+   *
+   * Called after signing in and after redeeming a key. A failure is silent: the
+   * allowance is a nicety on the account screen, and a bot that is already
+   * running on the phone must not be disturbed because a quota read timed out.
+   */
+  async refreshAccount(server) {
+    const which = server ?? this.store.getSettings().activeServer ?? 'official';
+    try {
+      const client = this.cloud(which);
+      const account = await client.me();
+      if (!account) return null;
+      const changes = {
+        plan: account.user?.plan ?? null,
+        quota: account.quota ?? null,
+        selling: account.selling ?? false
+      };
+      await this.store.setSettings(changes);
+      this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
+      return account;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -647,6 +681,9 @@ export class Engine extends EventEmitter {
             email: command.email ?? session.user?.email ?? null
           });
           const { bots, quota } = await client.listBots();
+          // The plan belongs to the account, so it is read once here rather
+          // than guessed from a stale value on disk.
+          await this.refreshAccount(which);
           this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
           return this.emitEvent({
             type: 'cloudBots',
@@ -685,12 +722,17 @@ export class Engine extends EventEmitter {
             await this.saveCloud({ server: which, token: created.token, email: command.email ?? null });
           }
           const { bots, quota } = await client.listBots();
+          await this.refreshAccount(which);
           this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
           return this.emitEvent({ type: 'cloudBots', bots, quota });
         }
 
         case 'signOut': {
           const which = this.serverFor(command);
+          // The plan, the allowance and the selling flag all belonged to the
+          // account that is leaving. Keeping them would show the next person to
+          // sign in somebody else's limits.
+          await this.store.setSettings({ plan: null, quota: null, selling: false });
           await this.saveCloud({ server: which, token: null, email: null });
           if (which === 'self') {
             return this.emitEvent({ type: 'cloud', cloud: this.cloudSettings() });
@@ -712,6 +754,41 @@ export class Engine extends EventEmitter {
 
         case 'setSelfHost': {
           return this.emitEvent({ type: 'cloud', cloud: await this.setSelfHost(command.url) });
+        }
+
+        /**
+         * Turn a key from the operator into a paid plan.
+         *
+         * Payment is manual — the operator takes the money, then issues a key.
+         * This is only where the server records it. A refusal is forwarded in
+         * the server's own words, because they are specific ("cancelled",
+         * "already used on another account") and a generic failure would send
+         * people to their operator for something the screen already knew.
+         */
+        case 'redeemKey': {
+          const which = this.serverFor(command);
+          let result;
+          try {
+            result = await this.cloud(which).redeem(command.key);
+          } catch (error) {
+            this.emitProblem(which, 'redeemKey', error.message);
+            return null;
+          }
+          await this.refreshAccount(which);
+          // A plan changes what the server will let this account do, so the bot
+          // list is re-read rather than assumed unchanged.
+          try {
+            const { bots, quota } = await this.cloud(which).listBots();
+            this.emitEvent({ type: 'cloudBots', bots, quota });
+          } catch {
+            /* the plan change succeeded; the list will refresh on next visit */
+          }
+          this.emitEvent({
+            type: 'planChanged',
+            server: which,
+            plan: result?.user?.plan ?? 'pro'
+          });
+          return result;
         }
 
         case 'cloudBots': {
@@ -745,6 +822,12 @@ export class Engine extends EventEmitter {
 
         default:
           throw new Error(`Unknown command: ${command.t}`);
+          // Note for anyone adding a command: the catch below turns this into a
+          // generic `error` event, which the phone shows as a notice — not as a
+          // `problem`, which is what a screen listens for to clear a button it
+          // put into a waiting state. A command that can fail visibly to the
+          // person who pressed something should emit `problem` itself, the way
+          // signIn and redeemKey do.
       }
     } catch (error) {
       this.emitEvent({ type: 'error', message: error.message, command: command?.t ?? null });
