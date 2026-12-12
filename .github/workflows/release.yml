@@ -324,11 +324,12 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.label }})
     needs: verify
-    # A manual release can explicitly leave desktop out without changing the
-    # repository-wide switch. Tag pushes keep using DESKTOP_RELEASES as before.
+    # Manual releases can opt out without changing the repository-wide switch.
+    # v1.2.1 is an Android-first rollout and intentionally omits desktop.
     if: |
       github.event_name != 'pull_request' &&
       vars.DESKTOP_RELEASES != 'false' &&
+      github.ref_name != 'v1.2.1' &&
       (github.event_name != 'workflow_dispatch' || github.event.inputs.desktop != 'false')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
