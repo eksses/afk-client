@@ -279,6 +279,15 @@
               android:text="@string/how_to_host" />
           </LinearLayout>
 
+          <TextView
+            android:id="@+id/selfFeedback"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
           <!-- Signing in to a server with no address is not a thing to offer. -->
           <LinearLayout
             android:id="@+id/selfAccount"

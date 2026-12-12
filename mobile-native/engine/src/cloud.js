@@ -31,8 +31,16 @@ export class CloudError extends Error {
 
 /** Plain-English explanations for the things that actually go wrong. */
 function explain(error, url) {
-  const message = String(error?.message ?? error);
-  if (error?.name === 'AbortError') return `The server at ${url} took too long to answer.`;
+  // Node's fetch often wraps DNS/TLS/socket details in `cause`, particularly
+  // on Android. Keep those details when turning a failed server check into a
+  // sentence the person can act on.
+  const message = [error?.message, error?.cause?.message, error?.cause?.code]
+    .filter(Boolean)
+    .join(' ')
+    .toString();
+  if (error?.name === 'AbortError' || error?.cause?.name === 'TimeoutError') {
+    return `The server at ${url} took too long to answer.`;
+  }
   if (/ENOTFOUND|EAI_AGAIN/.test(message)) return `The address ${url} could not be found. Check the spelling.`;
   if (/ECONNREFUSED/.test(message)) return `Nothing is listening at ${url}. Is the server running?`;
   if (/certificate|self.signed|SSL/i.test(message)) {
@@ -53,6 +61,7 @@ export function normalizeUrl(input) {
   try {
     const parsed = new URL(value);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || parsed.username || parsed.password) return null;
     return parsed.origin;
   } catch {
     return null;
@@ -125,6 +134,74 @@ export class CloudClient {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Verify a user-entered self-hosted address before saving it.
+   *
+   * New servers identify themselves with the public `server-info` route. Older
+   * AFK Studio servers may predate that route, so a JSON 401 from `/auth/me`
+   * also counts as a valid API: it proves the route exists without submitting
+   * credentials or changing server state.
+   */
+  async verifyServer() {
+    if (!this.url) {
+      throw new CloudError('Enter a valid HTTP or HTTPS address, like https://afk.example.com.');
+    }
+
+    const get = async (path) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6_000);
+      let response;
+      let payload = null;
+      try {
+        response = await fetch(`${this.url}/api${path}`, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: this.headers()
+        });
+        try {
+          payload = await response.json();
+        } catch (error) {
+          if (controller.signal.aborted) throw error;
+          // A web page or proxy error is not evidence of an AFK Studio API.
+        }
+      } catch (error) {
+        throw new CloudError(explain(error, this.url));
+      } finally {
+        clearTimeout(timer);
+      }
+      return { response, payload };
+    };
+
+    const current = await get('/auth/server-info');
+    if (current.response.ok) {
+      if (
+        typeof current.payload?.appName === 'string' &&
+        typeof current.payload?.allowSignups === 'boolean'
+      ) {
+        return { info: current.payload, legacy: false };
+      }
+      throw new CloudError(`The server at ${this.url} responded, but did not identify itself as AFK Studio.`);
+    }
+
+    if (current.response.status === 404) {
+      const legacy = await get('/auth/me');
+      if (legacy.response.status === 401 && typeof legacy.payload?.error === 'string') {
+        return { info: null, legacy: true };
+      }
+      if (legacy.response.status !== 404 && typeof legacy.payload?.error === 'string') {
+        throw new CloudError(legacy.payload.error);
+      }
+      throw new CloudError(`The address ${this.url} responded, but it is not an AFK Studio server.`);
+    }
+
+    if (typeof current.payload?.error === 'string' && current.payload.error.trim()) {
+      throw new CloudError(current.payload.error.trim());
+    }
+    throw new CloudError(
+      `Could not verify the AFK Studio server at ${this.url} (HTTP ${current.response.status}).`
+    );
   }
 
   async signIn(email, password) {

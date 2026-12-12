@@ -71,6 +71,9 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         Chrome.edgeToEdge(this, binding.root)
+        val initialWhere = intent.getStringExtra(EXTRA_START_WHERE)
+            ?.let { name -> Where.values().firstOrNull { it.name == name } }
+            ?: Where.PHONE
 
         adapter = BotAdapter(
             onToggle = { bot ->
@@ -117,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         binding.navBots.setOnClickListener {
             binding.botList.smoothScrollToPosition(0)
         }
+        if (initialWhere != Where.PHONE) setWhere(initialWhere)
 
         // The screen must follow the engine: without collecting this state, a
         // successful save appears to leave the list empty until another action
@@ -364,5 +368,9 @@ class MainActivity : AppCompatActivity() {
         } else if (cloud.activeSignedIn) {
             EngineLink.cloudBots(cloud.activeServer)
         }
+    }
+
+    companion object {
+        const val EXTRA_START_WHERE = "start_where"
     }
 }

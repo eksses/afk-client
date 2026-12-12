@@ -24,6 +24,39 @@ async function tempDir() {
   return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
 
+async function mockAfkServer({ legacy = false, afk = true } = {}) {
+  const { createServer } = await import('node:http');
+  const server = createServer((request, response) => {
+    response.setHeader('content-type', 'application/json');
+    if (!afk) {
+      response.writeHead(404);
+      response.end(JSON.stringify({ error: 'Not found.' }));
+      return;
+    }
+    if (request.url === '/api/auth/server-info' && !legacy) {
+      response.writeHead(200);
+      response.end(JSON.stringify({
+        appName: 'AFK test server',
+        allowSignups: true,
+        version: 'test'
+      }));
+      return;
+    }
+    if (request.url === '/api/auth/me' && legacy) {
+      response.writeHead(401);
+      response.end(JSON.stringify({ error: 'Please sign in again.' }));
+      return;
+    }
+    response.writeHead(404);
+    response.end(JSON.stringify({ error: 'Not found.' }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(resolve))
+  };
+}
+
 test('addresses: host, port, and the mistakes people actually type', () => {
   assert.deepEqual(parseAddress('play.example.net'), { host: 'play.example.net', port: 25565 });
   assert.deepEqual(parseAddress('mc.example.net:25566'), { host: 'mc.example.net', port: 25566 });
@@ -395,6 +428,7 @@ test('a cloud client signs in, lists bots and explains a refusal', async () => {
 
   await assert.rejects(() => client.startBot('missing'), /Bot not found/);
   assert.equal(normalizeUrl('ftp://x'), null);
+  assert.equal(normalizeUrl('https://user:password@mc.example.org'), null);
   assert.equal(normalizeUrl('mc.example.org/api/'), 'https://mc.example.org');
 
   await new Promise((resolve) => server.close(resolve));
@@ -446,51 +480,148 @@ test('the published address is trusted for two days, then read again', () => {
   assert.equal(isOlderThan('not a date', REFRESH_DAYS), true);
 });
 
-test('servers: the official address cannot be overwritten by the user', async () => {
+test('servers: a self-hosted server is verified before its address is saved', async () => {
   const { dir, cleanup } = await tempDir();
-  const engine = new Engine({ dataDir: dir });
-  await engine.init();
-  const published = engine.officialUrl();
-  assert.ok(published, 'something is published');
+  const server = await mockAfkServer();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    const published = engine.officialUrl();
+    assert.ok(published, 'something is published');
 
-  // There is no setter for the official address; the only way to change what is
-  // used is to add a second server, which does not touch the first.
-  await engine.setSelfHost('https://mine.example.com/');
-  assert.equal(engine.officialUrl(), published, 'still the published address');
-  assert.equal(engine.store.getSettings().selfHostUrl, 'https://mine.example.com');
-  assert.equal(engine.cloudUrl('official'), published);
-  assert.equal(engine.cloudUrl('self'), 'https://mine.example.com');
-  await cleanup();
+    // A suffix pasted from the web is normalized, then verified through the
+    // public AFK server-info route before it becomes the active Mine server.
+    const saved = await engine.setSelfHost(`${server.url}/api/`);
+    assert.equal(saved.url, server.url);
+    assert.equal(saved.info.appName, 'AFK test server');
+    assert.equal(saved.legacy, false);
+    assert.equal(engine.store.getSettings().selfHostUrl, server.url);
+    assert.equal(engine.store.getSettings().activeServer, 'self');
+    assert.equal(engine.officialUrl(), published, 'the published address is unchanged');
+    assert.equal(engine.cloudUrl('official'), published);
+    assert.equal(engine.cloudUrl('self'), server.url);
+  } finally {
+    await server.close();
+    await cleanup();
+  }
+});
+
+test('servers: malformed or unrelated addresses are not saved', async () => {
+  const { dir, cleanup } = await tempDir();
+  const unrelated = await mockAfkServer({ afk: false });
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+
+    await assert.rejects(() => engine.setSelfHost('ftp://mine.example.com'), /valid HTTP or HTTPS/);
+    await assert.rejects(() => engine.setSelfHost(unrelated.url), /not an AFK Studio server/);
+    assert.equal(engine.store.getSettings().selfHostUrl, undefined);
+    assert.equal(engine.store.getSettings().activeServer, undefined);
+  } finally {
+    await unrelated.close();
+    await cleanup();
+  }
+});
+
+test('self-host setup commands acknowledge validation with their request ID', async () => {
+  const { dir, cleanup } = await tempDir();
+  const server = await mockAfkServer();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    const events = [];
+    engine.on('event', (event) => events.push(event));
+
+    await engine.handle({ t: 'setSelfHost', url: server.url, requestId: 'mine-check-1' });
+    const saved = events.find((event) => event.type === 'selfHostSaved');
+    assert.equal(saved?.requestId, 'mine-check-1');
+    assert.equal(saved?.url, server.url);
+    assert.ok(events.some((event) => event.type === 'cloud' && event.cloud.activeServer === 'self'));
+    assert.ok(events.some((event) => event.type === 'serverInfo' && event.server === 'self'));
+
+    await engine.handle({ t: 'setSelfHost', url: 'ftp://not-http', requestId: 'mine-check-2' });
+    const error = events.find((event) => event.type === 'error' && event.requestId === 'mine-check-2');
+    assert.match(error.message, /valid HTTP or HTTPS/);
+  } finally {
+    await server.close();
+    await cleanup();
+  }
+});
+
+test('servers: a reachable older server can still be used for sign-in', async () => {
+  const { dir, cleanup } = await tempDir();
+  const legacy = await mockAfkServer({ legacy: true });
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    const saved = await engine.setSelfHost(legacy.url);
+    assert.equal(saved.legacy, true);
+    assert.equal(saved.info, null);
+    assert.equal(engine.store.getSettings().selfHostUrl, legacy.url);
+  } finally {
+    await legacy.close();
+    await cleanup();
+  }
+});
+
+test('changing Mine clears only the old Mine sign-in', async () => {
+  const { dir, cleanup } = await tempDir();
+  const first = await mockAfkServer();
+  const second = await mockAfkServer();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    await engine.setSelfHost(first.url);
+    await engine.saveCloud({ server: 'self', token: 'old-self-token', email: 'mine@example.test' });
+    await engine.saveCloud({ server: 'official', token: 'official-token', email: 'official@example.test' });
+
+    await engine.setSelfHost(second.url);
+    const cloud = engine.cloudSettings();
+    assert.equal(cloud.selfHostUrl, second.url);
+    assert.equal(cloud.selfSignedIn, false, 'the old self-host token was discarded');
+    assert.equal(cloud.officialSignedIn, true, 'the official account is untouched');
+    assert.equal(cloud.activeServer, 'self');
+  } finally {
+    await first.close();
+    await second.close();
+    await cleanup();
+  }
 });
 
 test('servers: each one keeps its own sign-in', async () => {
   const { dir, cleanup } = await tempDir();
-  const engine = new Engine({ dataDir: dir });
-  await engine.init();
-  await engine.setSelfHost('https://mine.example.com');
+  const server = await mockAfkServer();
+  try {
+    const engine = new Engine({ dataDir: dir });
+    await engine.init();
+    await engine.setSelfHost(server.url);
 
-  await engine.saveCloud({ server: 'official', token: 'official-token', email: 'a@b.c' });
-  await engine.saveCloud({ server: 'self', token: 'self-token', email: 'x@y.z' });
+    await engine.saveCloud({ server: 'official', token: 'official-token', email: 'a@b.c' });
+    await engine.saveCloud({ server: 'self', token: 'self-token', email: 'x@y.z' });
 
-  let cloud = engine.cloudSettings();
-  assert.equal(cloud.officialSignedIn, true);
-  assert.equal(cloud.selfSignedIn, true);
+    let cloud = engine.cloudSettings();
+    assert.equal(cloud.officialSignedIn, true);
+    assert.equal(cloud.selfSignedIn, true);
 
-  // Signing out of one leaves the other signed in: different machines, different
-  // accounts, and losing both because you left one is a real annoyance.
-  await engine.saveCloud({ server: 'self', token: null, email: null });
-  cloud = engine.cloudSettings();
-  assert.equal(cloud.officialSignedIn, true, 'official survived');
-  assert.equal(cloud.selfSignedIn, false);
-  await cleanup();
+    // Signing out of one leaves the other signed in: different machines, different
+    // accounts, and losing both because you left one is a real annoyance.
+    await engine.saveCloud({ server: 'self', token: null, email: null });
+    cloud = engine.cloudSettings();
+    assert.equal(cloud.officialSignedIn, true, 'official survived');
+    assert.equal(cloud.selfSignedIn, false);
+  } finally {
+    await server.close();
+    await cleanup();
+  }
 });
 
 test('servers: an official token does not sign in to Mine', async () => {
   const { dir, cleanup } = await tempDir();
+  const server = await mockAfkServer();
   try {
     const engine = new Engine({ dataDir: dir });
     await engine.init();
-    await engine.setSelfHost('https://mine.example.com');
+    await engine.setSelfHost(server.url);
     await engine.saveCloud({ server: 'official', token: 'official-token', email: 'a@b.test' });
 
     const events = [];
@@ -504,6 +635,7 @@ test('servers: an official token does not sign in to Mine', async () => {
     assert.equal(empty.server, 'self');
     assert.deepEqual(empty.bots, []);
   } finally {
+    await server.close();
     await cleanup();
   }
 });

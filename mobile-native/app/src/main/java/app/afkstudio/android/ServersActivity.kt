@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -18,7 +19,11 @@ import app.afkstudio.android.bot.EngineLink
 import app.afkstudio.android.databinding.ActivityServersBinding
 import app.afkstudio.android.ui.Chrome
 import app.afkstudio.android.ui.Motion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.UUID
 
 /**
  * Servers — the two addresses a bot can live at that are not this phone.
@@ -44,6 +49,9 @@ class ServersActivity : AppCompatActivity() {
 
     /** The field is a field, so track whether what it holds came from the engine. */
     private var selfUrlEdited = false
+    private var pendingSelfHostRequest: String? = null
+    private var selfHostTimeout: Job? = null
+    private var commandObserver: AutoCloseable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +62,7 @@ class ServersActivity : AppCompatActivity() {
         focus = intent.getStringExtra(EXTRA_FOCUS)
 
         binding.back.setOnClickListener { finish() }
+        commandObserver = EngineLink.observe { event -> handleSelfHostEvent(event) }
 
         // Checking the published address is a deliberate act: a tap on the line
         // that says when it was last checked, not something in a menu.
@@ -68,18 +77,19 @@ class ServersActivity : AppCompatActivity() {
             AccountActivity.open(this, "official")
         }
 
-        binding.selfUrl.doAfterTextChanged { selfUrlEdited = true }
-        binding.selfSave.setOnClickListener {
-            val url = binding.selfUrl.text?.toString()?.trim().orEmpty()
-            if (url.isEmpty()) {
-                binding.selfUrl.requestFocus()
-                return@setOnClickListener
-            }
-            Chrome.press(binding.selfSave)
-            EngineLink.setSelfHost(url)
-            // The keyboard was only there to type an address; take it away.
-            Chrome.hideKeyboard(this)
+        binding.selfUrl.doAfterTextChanged {
+            selfUrlEdited = true
+            if (pendingSelfHostRequest == null) binding.selfFeedback.visibility = View.GONE
         }
+        binding.selfUrl.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                saveSelfHost()
+                true
+            } else {
+                false
+            }
+        }
+        binding.selfSave.setOnClickListener { saveSelfHost() }
 
         binding.selfAccount.setOnClickListener {
             if (store.state.value.cloud.selfHostUrl.isNullOrBlank()) {
@@ -125,6 +135,100 @@ class ServersActivity : AppCompatActivity() {
         Motion.enter(binding.officialCard, from = 8f)
     }
 
+    private fun saveSelfHost() {
+        if (pendingSelfHostRequest != null) return
+        val url = binding.selfUrl.text?.toString()?.trim().orEmpty()
+        if (url.isEmpty()) {
+            showSelfFeedback(getString(R.string.err_self_host_empty), error = true)
+            binding.selfUrl.requestFocus()
+            Chrome.tick(this)
+            return
+        }
+
+        Chrome.press(binding.selfSave)
+        val requestId = UUID.randomUUID().toString()
+        pendingSelfHostRequest = requestId
+        binding.selfUrl.isEnabled = false
+        binding.selfSave.isEnabled = false
+        binding.selfSave.setText(R.string.checking_server)
+        showSelfFeedback(getString(R.string.checking_self_server), error = false, checking = true)
+        Chrome.hideKeyboard(this)
+
+        EngineLink.setSelfHost(url, requestId)
+        selfHostTimeout?.cancel()
+        selfHostTimeout = lifecycleScope.launch {
+            delay(20_000)
+            if (pendingSelfHostRequest == requestId) {
+                pendingSelfHostRequest = null
+                binding.selfUrl.isEnabled = true
+                binding.selfSave.isEnabled = true
+                render(store.state.value)
+                showSelfFeedback(getString(R.string.err_self_host_timeout), error = true)
+            }
+        }
+    }
+
+    private fun handleSelfHostEvent(event: JSONObject) {
+        val requestId = pendingSelfHostRequest ?: return
+        if (event.optString("requestId") != requestId) return
+        when (event.optString("type")) {
+            "selfHostSaved" -> {
+                pendingSelfHostRequest = null
+                selfHostTimeout?.cancel()
+                binding.selfUrl.isEnabled = true
+                val normalized = event.optString("url")
+                if (normalized.isNotEmpty()) {
+                    binding.selfUrl.setText(normalized)
+                    selfUrlEdited = false
+                }
+                render(store.state.value)
+                showSelfFeedback(
+                    getString(
+                        if (event.optBoolean("legacy")) R.string.self_server_verified_legacy
+                        else R.string.self_server_verified
+                    ),
+                    error = false
+                )
+                // Setup is not complete at an address field. Continue straight
+                // to the login/create-account form for this exact server.
+                if (!store.state.value.cloud.selfSignedIn) {
+                    AccountActivity.open(this, "self")
+                }
+            }
+
+            "error" -> {
+                pendingSelfHostRequest = null
+                selfHostTimeout?.cancel()
+                binding.selfUrl.isEnabled = true
+                binding.selfSave.isEnabled = true
+                render(store.state.value)
+                showSelfFeedback(
+                    event.optString("message").ifEmpty { getString(R.string.err_self_host_invalid) },
+                    error = true
+                )
+            }
+        }
+    }
+
+    private fun showSelfFeedback(message: String, error: Boolean, checking: Boolean = false) {
+        binding.selfFeedback.text = message
+        val color = when {
+            error -> R.color.stop
+            checking -> R.color.wait
+            else -> R.color.live
+        }
+        binding.selfFeedback.setTextColor(getColor(color))
+        binding.selfFeedback.visibility = View.VISIBLE
+        Motion.enter(binding.selfFeedback, from = 4f)
+    }
+
+    override fun onDestroy() {
+        selfHostTimeout?.cancel()
+        commandObserver?.close()
+        commandObserver = null
+        super.onDestroy()
+    }
+
     private fun render(ui: BotStore.Ui) {
         val cloud: CloudState = ui.cloud
 
@@ -153,13 +257,17 @@ class ServersActivity : AppCompatActivity() {
             // Only write into the field when it has not been touched: overwriting
             // what somebody is halfway through typing is the classic form bug.
             binding.selfUrl.setText(self.orEmpty())
+            selfUrlEdited = false
         }
         binding.selfBadge.visibility = if (cloud.activeServer == "self") View.VISIBLE else View.GONE
-        binding.selfSave.setText(if (self.isNullOrEmpty()) R.string.my_server_add else R.string.update_address)
+        if (pendingSelfHostRequest == null) {
+            binding.selfSave.isEnabled = true
+            binding.selfSave.setText(if (self.isNullOrEmpty()) R.string.my_server_add else R.string.update_address)
+        }
 
         val ready = !self.isNullOrEmpty()
-        binding.selfAccount.isEnabled = true
-        binding.selfAccount.alpha = if (ready) 1f else 0.75f
+        binding.selfAccount.isEnabled = pendingSelfHostRequest == null
+        binding.selfAccount.alpha = if (ready && pendingSelfHostRequest == null) 1f else 0.75f
         binding.selfAccountTitle.setText(
             when {
                 !ready -> R.string.add_address

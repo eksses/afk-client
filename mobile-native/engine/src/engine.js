@@ -8,7 +8,7 @@ import { BotRunner } from './bot.js';
 import { Store } from './store.js';
 import { parseAddress, validateUsername } from './friendly.js';
 import { PRESETS } from './afkLoop.js';
-import { CloudClient, CloudError } from './cloud.js';
+import { CloudClient, CloudError, normalizeUrl } from './cloud.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -491,11 +491,44 @@ export class Engine extends EventEmitter {
   }
 
   async setSelfHost(url) {
-    const clean = url ? String(url).trim().replace(/\/+$/, '') : null;
-    await this.store.setSettings({ selfHostUrl: clean });
+    const clean = normalizeUrl(url);
+    if (!clean) {
+      throw new CloudError('Enter a valid HTTP or HTTPS address, like https://afk.example.com.');
+    }
+
+    // Do not save a typo, a Minecraft server address, or an unrelated web page
+    // as the AFK API. This request is public and does not use either account's
+    // token.
+    const checked = await new CloudClient({ url: clean }).verifyServer();
+    const previous = this.store.getSettings().selfHostUrl;
+    const changes = { selfHostUrl: clean, activeServer: 'self' };
+    if (previous !== clean) {
+      // A session token only belongs to the server it came from. Changing the
+      // address must ask for that server's account, not reuse an old token.
+      Object.assign(changes, {
+        selfToken: null,
+        selfEmail: null,
+        plan: null,
+        quota: null,
+        selling: false
+      });
+    }
+    await this.store.setSettings(changes);
+
+    // The person chose Mine, so make it the active cloud destination. The
+    // Official address and its separate credentials are untouched. Do not hold
+    // the save acknowledgement open while an already-signed-in server loads its
+    // bot list; that refresh is useful, but not part of validating the address.
     const cloud = this.cloudSettings();
     this.emitEvent({ type: 'cloud', cloud });
-    return cloud;
+    if (cloud.selfSignedIn) {
+      void this.cloud('self').listBots()
+        .then(({ bots, quota }) => this.emitEvent({ type: 'cloudBots', server: 'self', bots, quota }))
+        .catch(() => this.emitEvent({ type: 'cloudBots', server: 'self', bots: [], quota: null }));
+    } else {
+      this.emitEvent({ type: 'cloudBots', server: 'self', bots: [], quota: null });
+    }
+    return { url: clean, info: checked.info, legacy: checked.legacy, cloud };
   }
 
   cloud(server = null) {
@@ -763,7 +796,19 @@ export class Engine extends EventEmitter {
         }
 
         case 'setSelfHost': {
-          return this.emitEvent({ type: 'cloud', cloud: await this.setSelfHost(command.url) });
+          const saved = await this.setSelfHost(command.url);
+          // `{}` clears facts learned about a previous self-hosted address when
+          // switching to an older but otherwise valid server.
+          this.emitEvent({ type: 'serverInfo', server: 'self', info: saved.info ?? {} });
+          if (command.requestId) {
+            this.emitEvent({
+              type: 'selfHostSaved',
+              requestId: String(command.requestId),
+              url: saved.url,
+              legacy: saved.legacy
+            });
+          }
+          return saved.cloud;
         }
 
         /**

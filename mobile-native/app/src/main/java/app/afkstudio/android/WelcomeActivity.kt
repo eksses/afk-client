@@ -72,6 +72,12 @@ class WelcomeActivity : AppCompatActivity() {
         binding.continueButton.setOnClickListener {
             Chrome.tick(this)
             Bots.setOnboarded(this, true)
+            // Keep the bot list underneath setup so Back returns to a usable
+            // app, even when the welcome screen was opened from a first launch.
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_START_WHERE, choice.name)
+            )
             when (choice) {
                 Where.PHONE -> AddBotActivity.open(this, Where.PHONE)
                 // Both of the other two start with a sign-in or an address. The
