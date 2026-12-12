@@ -150,8 +150,12 @@ object EngineLink {
 
     fun useServer(server: String) = send { put("t", "useServer"); put("server", server) }
 
-    /** Save the address of a server the person runs themselves. */
-    fun setSelfHost(url: String) = send { put("t", "setSelfHost"); put("url", url) }
+    /** Validate and save the address of a server the person runs themselves. */
+    fun setSelfHost(url: String, requestId: String? = null) = send {
+        put("t", "setSelfHost")
+        put("url", url)
+        requestId?.let { put("requestId", it) }
+    }
 
     fun cloudBots(server: String? = null) = send {
         put("t", "cloudBots")

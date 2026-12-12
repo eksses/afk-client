@@ -174,7 +174,7 @@
   <string name="official_server_fresh">Checked against GitHub just now.</string>
   <string name="official_server_cached">Last checked %1$s. Checked again every two days.</string>
   <string name="my_server">Your own server</string>
-  <string name="my_server_line">A PC, a VPS, or a spare machine running the AFK Studio server. Bots keep going when this phone is off.</string>
+  <string name="my_server_line">A PC, VPS, or spare machine running AFK Studio. Enter its dashboard address, not a Minecraft server address. Bots keep going when this phone is off.</string>
   <string name="my_server_add">Add my server</string>
   <string name="my_server_change">Change address</string>
   <string name="my_server_none">No address yet</string>
@@ -266,6 +266,13 @@
   <string name="account_line_no_address">Add an address first</string>
   <string name="add_address">Add an address</string>
   <string name="update_address">Update address</string>
+  <string name="checking_server">Checking…</string>
+  <string name="checking_self_server">Checking that this is an AFK Studio server…</string>
+  <string name="self_server_verified">Server verified. Continue to your account.</string>
+  <string name="self_server_verified_legacy">AFK Studio server verified. Sign-in is available; server details are not.</string>
+  <string name="err_self_host_empty">Enter the address of your AFK Studio server.</string>
+  <string name="err_self_host_invalid">Could not verify that address as an AFK Studio server.</string>
+  <string name="err_self_host_timeout">The server check did not finish. Check the address and network, then try again.</string>
   <string name="account_and_servers">Account and servers</string>
   <string name="account_on_official">Signed in on the official server · %1$s</string>
   <string name="account_on_self">Signed in on your server · %1$s</string>

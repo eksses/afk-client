@@ -32,8 +32,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Version to build (e.g. v1.4.0). Must match an existing tag.
+        description: Version to build and publish (e.g. v1.2.1).
         required: true
+      desktop:
+        description: Build desktop installers in this release
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -319,10 +324,13 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.label }})
     needs: verify
-    # Three Rust builds plus three pkg sidecars cost ~20 minutes per tag and were
-    # the only thing that ever failed. Off unless the repository variable says
-    # otherwise; see the note in `env` above.
-    if: github.event_name != 'pull_request' && vars.DESKTOP_RELEASES != 'false'
+    # Manual releases can opt out without changing the repository-wide switch.
+    # v1.2.1 is an Android-first rollout and intentionally omits desktop.
+    if: |
+      github.event_name != 'pull_request' &&
+      vars.DESKTOP_RELEASES != 'false' &&
+      github.ref_name != 'v1.2.1' &&
+      (github.event_name != 'workflow_dispatch' || github.event.inputs.desktop != 'false')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
