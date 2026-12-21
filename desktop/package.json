@@ -11,6 +11,6 @@
     "icons": "node make-icons.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.2.5"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }
