@@ -10,6 +10,6 @@
     "test": "node --test --test-force-exit --test-timeout=20000 test/engine.test.js"
   },
   "dependencies": {
-    "mineflayer": "^4.39.0"
+    "mineflayer": "^4.39.1"
   }
 }
