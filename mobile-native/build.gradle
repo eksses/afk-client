@@ -3,7 +3,7 @@ buildscript {
     compileSdk = 35
     targetSdk = 35
     minSdk = 26
-    kotlinVersion = '2.0.21'
+    kotlinVersion = '2.5.0'
   }
   repositories {
     google()
