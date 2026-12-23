@@ -17,7 +17,7 @@
 #   docker run -p 4000:4000 -v afk:/data -e PUBLIC_ORIGIN=https://afk.example.com afk-studio
 
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
+FROM node:26-bookworm-slim AS deps
 WORKDIR /app
 
 # better-sqlite3 ships prebuilds for the common platforms, but not for every
@@ -51,7 +51,7 @@ WORKDIR /app
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 WORKDIR /app
 
 # tini reaps zombies and forwards signals, which matters because this process
